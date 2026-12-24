@@ -1,0 +1,16 @@
+# Builds Work mode and runs every test that touches nothing real.
+$ErrorActionPreference = 'Stop'; $p = Split-Path $PSScriptRoot; $failed = @()
+& "$p\build.ps1"
+$csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"; $src = Get-ChildItem "$p\src\*.cs" | ForEach-Object FullName
+foreach ($t in 'ConfigTest', 'EmuTest', 'GuardTest') {
+  & $csc /nologo /platform:x64 /main:$t /r:System.Management.dll /r:Microsoft.CSharp.dll "/out:$p\build\$t.exe" $src "$p\tests\$t.cs"; if ($LASTEXITCODE) { throw "$t does not compile" }
+}
+# These mostly wait, so they run side by side. The install test builds again, so it comes last.
+$runs = foreach ($t in 'ConfigTest', 'EmuTest', 'GuardTest', 'switching') {
+  $file, $arg = if ($t -eq 'switching') { 'powershell.exe', "-NoProfile -ExecutionPolicy Bypass -File `"$p\tests\switching.ps1`"" } else { "$p\build\$t.exe", "`"$p\tests\emu\$t`"" }
+  $x = Start-Process $file $arg -NoNewWindow -PassThru -RedirectStandardOutput "$p\build\$t.log"; $null = $x.Handle; [pscustomobject]@{ Name = $t; Process = $x }
+}
+foreach ($x in $runs) { $x.Process.WaitForExit(); "--- $($x.Name)"; Get-Content "$p\build\$($x.Name).log"; if ($x.Process.ExitCode) { $failed += $x.Name } }
+if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WorkMode') { '--- install: skipped, Work mode is installed here' }
+else { '--- install'; powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$p\tests\install.ps1"; if ($LASTEXITCODE) { $failed += 'install' } }
+if ($failed) { "FAILED: $($failed -join ', ')"; exit 1 }; 'All passed'

@@ -1,0 +1,5 @@
+build/
+shots/
+tests/sim/
+tests/emu/
+tests/user/

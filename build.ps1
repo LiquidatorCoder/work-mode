@@ -1,0 +1,11 @@
+# Compiles Work mode into .\build. Needs no admin rights and no tools beyond .NET Framework 4, which is part of Windows.
+param([string]$Version = '0.0.0')
+$ErrorActionPreference = 'Stop'
+if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "The version must look like 1.2.3, not '$Version'" }
+$csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+if (-not (Test-Path $csc)) { throw 'Work mode needs 64-bit Windows 10 or 11 with .NET Framework 4.' }
+$out = "$PSScriptRoot\build"; $null = New-Item -ItemType Directory -Force $out
+[IO.File]::WriteAllText("$out\Version.cs", "using System.Reflection; [assembly: AssemblyTitle(`"Work mode`")] [assembly: AssemblyProduct(`"Work mode`")] [assembly: AssemblyVersion(`"$Version.0`")] [assembly: AssemblyInformationalVersion(`"$Version`")]")
+& $csc /nologo /optimize+ /warnaserror+ /platform:x64 /target:winexe /r:System.Management.dll /r:Microsoft.CSharp.dll /r:System.Core.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll "/win32icon:$PSScriptRoot\src\WorkMode.ico" "/out:$out\WorkMode.exe" "$PSScriptRoot\src\*.cs" "$out\Version.cs"
+if ($LASTEXITCODE) { throw 'Compile failed' }
+"Built $out\WorkMode.exe ($Version)"

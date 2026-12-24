@@ -1,0 +1,44 @@
+name: Build
+on:
+  pull_request:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        shell: powershell
+        run: ./tests/run.ps1
+      - name: Package
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME.Substring(1) } else { '0.0.0' }
+          ./build.ps1 -Version $version
+          $null = New-Item -ItemType Directory dist
+          Compress-Archive build/WorkMode.exe, uninstall.ps1, allow-emulator-task.ps1, LICENSE dist/WorkMode.zip
+          [IO.File]::WriteAllText("$PWD/dist/WorkMode.zip.sha256", (Get-FileHash dist/WorkMode.zip -Algorithm SHA256).Hash.ToLower() + "  WorkMode.zip`n")
+          Copy-Item install.ps1 dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Work mode ${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
