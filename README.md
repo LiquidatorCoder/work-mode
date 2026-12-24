@@ -10,7 +10,7 @@ It always shows CPU, memory, disk, open windows and buttons for your apps. If yo
 - Linux (WSL)
 - the Android emulator, with its screen and an on/off switch
 
-Tools you do not have are left out.
+Tools you do not have are left out. **Customise** in the bottom bar turns panels off and changes the colours.
 
 ## Install
 
@@ -37,11 +37,28 @@ Windows Settings > Apps > Installed apps > **Work mode** > Uninstall. This also 
 
 ## Settings
 
-None are needed. To change what was found, create `%LOCALAPPDATA%\WorkMode\config.ini` with any of these lines, then quit Work mode and open it again:
+Click **Customise** in the bottom bar to:
+
+- turn panels on and off
+- pick a theme: Dark, Black, Midnight, Plum, Light or Paper
+- set your own accent, background and text colours
+
+![Customise](docs/customise.png)
+
+Changes show at once and are saved in `config.ini`.
+
+The rest is found by itself. To change what was found, create or edit `%LOCALAPPDATA%\WorkMode\config.ini` with any of these lines, then quit Work mode and open it again:
 
 ```ini
-; parts to leave out: chats, linux, emulator, gaming
+; panels to leave out: meters, memory, windows, chats, linux, emulator, gaming
 hide = linux, gaming
+
+; colours. theme: dark, black, midnight, plum, light, paper
+; accent: green, teal, blue, violet, pink, grey, or a colour such as #FF8800
+theme = midnight
+accent = teal
+background = #101820
+text = #F0F0F0
 
 ; programs behind the Browser and editor buttons
 browser = C:\Program Files\Mozilla Firefox\firefox.exe
