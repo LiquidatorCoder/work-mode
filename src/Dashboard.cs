@@ -43,6 +43,7 @@ class Dashboard : Form
    
     readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 1000 };
     readonly NotifyIcon tray = new NotifyIcon();
+    bool fetching; DateTime nextLook = DateTime.UtcNow.AddSeconds(Requests == null ? 60 : 2);
     Process guard; Graphics g; string lastOp = "", rescued = ""; int stuck, minute;
     public static string Requests; // tests: switch requests are written here and nothing is started
 
@@ -52,13 +53,15 @@ class Dashboard : Form
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int n);
     [StructLayout(LayoutKind.Sequential)] struct LastInput { public int Len; public uint Tick; }
     [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput i);
-    static bool Away { get { var i = new LastInput { Len = 8 }; return GetLastInputInfo(ref i) && unchecked((uint)Environment.TickCount - i.Tick) > 300000; } } // 5 minutes without mouse or keyboard
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int h2, int flags);
+    static uint IdleMs { get { var i = new LastInput { Len = 8 }; return GetLastInputInfo(ref i) ? unchecked((uint)Environment.TickCount - i.Tick) : 0; } }
+    static bool Away { get { return IdleMs > 300000; } } // 5 minutes without mouse or keyboard
 
     public Dashboard()
     {
         Text = Program.Title; FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual; BackColor = Bg; KeyPreview = true;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-        Bounds = Area;
+        Bounds = Area; if (Quiet) { Left = -32000; front = false; }
         Icon = MakeIcon(); tray.Icon = Icon; tray.Text = "Work mode: click to go back";
         tray.MouseClick += (o, e) => { if (e.Button == MouseButtons.Left) ToWork(); };
         var m = new ContextMenuStrip();
@@ -70,7 +73,8 @@ class Dashboard : Form
 
     // Tests run beside the screen and leave the keyboard alone, so they do not get in anyone's way.
     static Rectangle Area { get { return Requests == null ? Screen.PrimaryScreen.Bounds : new Rectangle(-9000, 0, 1920, 1080); } }
-    protected override bool ShowWithoutActivation { get { return Requests != null; } }
+    protected override bool ShowWithoutActivation { get { return Requests != null || Quiet; } }
+    static bool Quiet { get { return Program.Back == "behind" || Program.Back == "desktop"; } } // after an update: do not get in front of the app in use
 
     // ---------------------------------------------------------------- modes
 
@@ -81,7 +85,10 @@ class Dashboard : Form
         new Thread(Watch) { IsBackground = true, Name = "watch" }.Start();
         ReadGaming(); lastOp = gm.OpId; clock.Start();
         if (gm.Phase == State.On || gm.Phase == State.TurningOn) { mode = Mode.Gaming; tray.Visible = true; BeginInvoke((Action)(() => { Hide(); })); }
+        else if (Program.Back == "desktop") { tray.Visible = true; BeginInvoke((Action)(() => { Hide(); Program.Back = ""; })); }
+        else if (Program.Back == "behind") BeginInvoke((Action)Behind);
         else BeginInvoke((Action)ToWork);
+        if (Program.Back != null) { Note.Write("updated to " + Updater.Current); Say("Work mode was updated to " + Updater.Current + ".", false); }
     }
 
     public void ToWork()
@@ -100,7 +107,7 @@ class Dashboard : Form
         }
         Bounds = Area; Show(); WindowState = FormWindowState.Normal; ToFront(); front = true;
         mode = Mode.Work; tray.Visible = false; Refresh();
-        if (!DesktopShell.IsOpen) { Keys_(true); return; }
+        if (!DesktopShell.IsOpen) { Keys_(true); EnsureGuard(); return; }
         string wait = DesktopShell.Wait; closeLater = wait != null;
         if (closeLater) { Say(wait, false); return; } // Tick tries again
         switching = true; EnsureGuard();
@@ -110,6 +117,13 @@ class Dashboard : Form
             if (!ok) Say("Windows kept its desktop open. It is still running behind this screen.", true);
             ToFront();
         });
+    }
+
+    // Work mode without coming to the front.
+    void Behind()
+    {
+        Program.Back = ""; mode = Mode.Work; Keys_(true); EnsureGuard();
+        Rectangle a = Area; SetWindowPos(Handle, (IntPtr)1, a.X, a.Y, a.Width, a.Height, 0x10);
     }
 
     static string Welcomed { get { return Path.Combine(Note.Dir, "welcomed"); } }
@@ -149,6 +163,27 @@ class Dashboard : Form
         if (closing) return;
         closing = true; clock.Stop(); tray.Visible = false;
         DesktopShell.Open(); Application.Exit();
+    }
+
+    // Looks for a new version every hour and restarts into it when that disturbs nobody.
+    void Update_()
+    {
+        if (fetching || switching || closing || welcome || mode == Mode.Gaming || gm.Busy || !Updater.Possible) return;
+        if (DateTime.UtcNow >= nextLook)
+        {
+            nextLook = DateTime.UtcNow.AddHours(1); fetching = true;
+            Later(Updater.Fetch, ok => fetching = false); return;
+        }
+        if (Updater.Staged == null || ask != null || tuning || emuBusy || closeLater || wanted != null) return;
+        bool work = mode == Mode.Work; if (work && front && Requests == null && IdleMs < 30000) return; // somebody is using this screen
+        switching = true; string back = !work ? "desktop" : front ? "front" : "behind"; // nothing else can switch until the new version has started
+        Later(() => Updater.Install(Program.TestArgs + "--updated " + back), ok =>
+        {
+            switching = false;
+            if (!ok) { Say("An update could not be installed. This version keeps running.", true); return; }
+            // The desktop stays as it is: the new version takes over from here.
+            closing = true; clock.Stop(); tray.Visible = false; Program.LetOthersToFront(); Application.Exit();
+        });
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -219,6 +254,7 @@ class Dashboard : Form
         // A switch that was cut off is finished by the gamepad icon at once. If that icon is not running, this does it.
         stuck = gm.Busy && wanted == null && !EngineAlive(gm.Pid) ? stuck + 1 : 0;
         if (stuck >= 10 && rescued != gm.OpId) { rescued = gm.OpId; Note.Write("unfinished switch found: " + gm.Phase); Switch(gm.Phase == State.TurningOn); }
+        Update_();
         if (mode == Mode.Work && ticks % 10 == 0) EnsureGuard();
         if (toast != "" && DateTime.Now > toastUntil && !(closeLater && toast.StartsWith("Waiting"))) toast = "";
         if (Visible && (front || DateTime.Now.Minute != minute)) { minute = DateTime.Now.Minute; Invalidate(); } // behind another window: once a minute
@@ -862,23 +898,27 @@ static class Program
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     public static string Title = "Work mode"; public static int ShowMessage, QuitMessage;
+    public static string ReadyName, TestArgs = "", Back; // Back: how the version before an update was open: front, behind or desktop
+    public static void LetOthersToFront() { AllowSetForegroundWindow(-1); }
 
     [STAThread]
     static int Main(string[] a)
     {
+        int u = Array.IndexOf(a, "--updated"); if (u >= 0) { Back = u + 1 < a.Length ? a[u + 1] : "front"; a = a.Take(u).ToArray(); }
         string cmd = a.Length > 0 ? a[0] : "";
         if (cmd == "--guard") { DesktopShell.Guard(int.Parse(a[1]), a.Length > 2 ? (IntPtr)long.Parse(a[2]) : IntPtr.Zero); return 0; }
         SetProcessDPIAware();
         if (cmd == "--shot") { Config.Load(a.Length > 5 ? a[5] : a[2].StartsWith("demo") ? Path.Combine(Note.Dir, "none") : Note.Dir); // demo pictures do not show the settings of this PC
             Dashboard.Shot(a[1], a[2], int.Parse(a[3]), int.Parse(a[4])); return 0; }
-        if (cmd == "--test") { Config.DataDir = a[1]; Note.Dir = a[1]; DesktopShell.Pretend = true; Dashboard.Requests = Path.Combine(a[1], "requests.txt"); }
+        if (cmd == "--test") { Config.DataDir = a[1]; Note.Dir = a[1]; DesktopShell.Pretend = true; Dashboard.Requests = Path.Combine(a[1], "requests.txt"); TestArgs = "--test \"" + a[1] + "\" " + a[2] + " "; if (a.Length > 3) { Updater.Site = a[3]; TestArgs += a[3] + " "; } }
         // Each test run has its own name everywhere, so it is never mistaken for the real one or for another test.
         string name = cmd == "--test" ? a[2] : "WorkMode"; if (cmd == "--test") Title = name;
-        ShowMessage = RegisterWindowMessage(name + ".Show"); QuitMessage = RegisterWindowMessage(name + ".Quit");
+        ShowMessage = RegisterWindowMessage(name + ".Show"); QuitMessage = RegisterWindowMessage(name + ".Quit"); ReadyName = @"Local\" + name + ".Ready";
         Config.Load(Note.Dir); if (cmd == "--test") Config.FoundGaming = true;
         bool first;
         using (var m = new Mutex(true, @"Local\" + name, out first))
         {
+            if (!first && Back != null) first = TakeOver(m);
             if (!first) { AllowSetForegroundWindow(-1); PostMessage((IntPtr)0xFFFF, cmd == "--quit" ? QuitMessage : ShowMessage, IntPtr.Zero, IntPtr.Zero); return 0; }
             if (cmd == "--quit") return 0;
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
@@ -887,5 +927,12 @@ static class Program
             Note.Write("started " + cmd); Application.Run(new Dashboard()); Note.Write("ended");
         }
         return 0;
+    }
+
+    // Tells the old version that this one works, then gets the name the moment the old one ends. So the guard never sees a gap.
+    static bool TakeOver(Mutex m)
+    {
+        EventWaitHandle ready; if (EventWaitHandle.TryOpenExisting(ReadyName, out ready)) using (ready) ready.Set();
+        try { return m.WaitOne(30000); } catch (AbandonedMutexException) { return true; }
     }
 }

@@ -18,6 +18,7 @@ static class ConfigTest
         set("hide = linux, Emulator\r\nlinux_distro=Test-1\r\nemulator_folder=" + dir + "emu\r\nemulator_task=t");
         Is("hide linux", Config.HasLinux, false); Is("hide emulator", Config.HasEmulator, false);
         Is("a hidden panel can be turned on", Config.Panels().Any(p => p[0] == "linux"), true); Config.Show("linux", true); Is("turned on", Config.HasLinux, true);
+        Is("updates are on", Config.Updates, true); set("updates = Off"); Is("updates off", Config.Updates, false);
         set("emulator_folder=" + dir + "emu"); Is("folder without emulator.exe and without a task: no emulator", Config.HasEmulator, false);
         set("linux_distro=a & calc\r\nci_user=x; reboot\r\nadb_port=99999999"); Is("unsafe distro refused", Config.HasLinux, false); Is("unsafe user refused", Config.CiUser, ""); Is("impossible port ignored", Config.AdbPort, 5037);
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
