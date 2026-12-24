@@ -7,22 +7,6 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
-// Small log in %LOCALAPPDATA%\WorkMode, for when something looks wrong.
-static class Note
-{
-    public static string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WorkMode");
-    public static void Write(string t)
-    {
-        try
-        {
-            Directory.CreateDirectory(Dir); string f = Path.Combine(Dir, "log.txt");
-            if (File.Exists(f) && new FileInfo(f).Length > 300000) File.Delete(f);
-            File.AppendAllText(f, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + " [" + Process.GetCurrentProcess().Id + "] " + t + "\r\n");
-        }
-        catch (Exception) { }
-    }
-}
-
 // Closes and opens the Windows desktop (taskbar, Start, icons, folder windows).
 static class DesktopShell
 {

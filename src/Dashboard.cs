@@ -62,10 +62,9 @@ class Dashboard : Form
         Text = Program.Title; FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual; BackColor = Bg; KeyPreview = true;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         Bounds = Area; if (Quiet) { Left = -32000; front = false; }
-        Icon = MakeIcon(); tray.Icon = Icon; tray.Text = "Work mode: click to go back";
-        tray.MouseClick += (o, e) => { if (e.Button == MouseButtons.Left) ToWork(); };
-        var m = new ContextMenuStrip();
-        m.Items.Add("Back to Work mode", null, (o, e) => ToWork()); m.Items.Add("Quit Work mode", null, (o, e) => Quit());
+        Icon = MakeIcon(Color.FromArgb(0, 204, 106)); tray.Icon = Icon; tray.Text = "Work mode: click to go back";
+        tray.MouseClick += (o, e) => { if (e.Button == MouseButtons.Left) TrayClick(); };
+        var m = new ContextMenuStrip(); m.Items.Add("-"); m.Opening += (o, e) => { TrayMenu(m); e.Cancel = false; };
         tray.ContextMenuStrip = m;
         clock.Tick += (o, e) => Tick();
         Activated += (o, e) => { front = true; Invalidate(); }; Deactivate += (o, e) => front = false;
@@ -97,7 +96,7 @@ class Dashboard : Form
         if (gm.Phase == State.On || gm.Phase == State.TurningOn)
         {
             if (mode != Mode.Gaming) return;
-            tray.ShowBalloonTip(5000, "Work mode", "Turn off Gaming mode first. This screen then comes back by itself.", ToolTipIcon.Info); return;
+            Balloon("Gaming mode is on. Click the grey Work mode icon to turn it off and come back here.", true); return;
         }
         if (!File.Exists(Welcomed))
         {
@@ -131,6 +130,95 @@ class Dashboard : Form
     {
         try { File.WriteAllText(Welcomed, ""); } catch (Exception e) { Say("This could not be saved: " + e.Message, true); return; }
         welcome = false; focus = ""; hover = ""; ToWork();
+    }
+
+    // ---------------------------------------------------------------- the icon next to the clock
+
+    // Grey: Gaming mode is on, so Work mode is off. Green: the normal desktop is open. Orange: switching. Red: there is a problem.
+    static readonly Icon IconOff = MakeIcon(Color.FromArgb(136, 142, 150)), IconBusy = MakeIcon(Color.FromArgb(240, 173, 62)), IconBad = MakeIcon(Color.FromArgb(240, 98, 88));
+    readonly GameWatch games = new GameWatch(); int unreadable;
+    bool Gaming { get { return gm.Phase == State.On || gm.Phase == State.TurningOn; } }
+
+    void TrayClick()
+    {
+        if (wanted != null || gm.Phase == State.TurningOn) return; // still stopping things
+        if (gm.Phase == State.On) Switch(false); else ToWork();
+    }
+
+    string TrayText()
+    {
+        if (wanted == State.TurningOn || wanted == null && gm.Phase == State.TurningOn) return "Gaming mode: stopping your work tools...";
+        if (wanted != null || gm.Phase == State.TurningOff) return "Work mode: starting your work tools...";
+        if (gm.Phase != State.On) return "Work mode: click to go back";
+        return gm.Ok ? "Work mode is off (" + games.Status(gm.Since) + "). Click to turn it on" : "Gaming mode is on, with problems. Click to turn Work mode on";
+    }
+
+    void TrayLook()
+    {
+        string t = TrayText(); if (t.Length > 63) t = t.Substring(0, 60) + "...";
+        Icon i = wanted != null || gm.Busy ? IconBusy : gm.Phase != State.On ? Icon : gm.Ok ? IconOff : IconBad;
+        if (tray.Text != t) tray.Text = t; if (tray.Icon != i) tray.Icon = i;
+    }
+
+    void TrayMenu(ContextMenuStrip m)
+    {
+        m.Items.Clear(); m.Items.Add(new ToolStripMenuItem(TrayText()) { Enabled = false }); m.Items.Add("-");
+        var go = new ToolStripMenuItem(Gaming ? "Turn on Work mode" : "Back to Work mode", null, (o, e) => TrayClick()) { Enabled = wanted == null && gm.Phase != State.TurningOn };
+        go.Font = new Font(go.Font, FontStyle.Bold); m.Items.Add(go);
+        if (Config.FoundGaming)
+        {
+            m.Items.Add(new ToolStripMenuItem("Turn it on by itself " + Config.AutoOffMinutes + " min after the last game", null, (o, e) => games.Enabled = !games.Enabled) { Checked = games.Enabled });
+            m.Items.Add("-");
+            m.Items.Add("Show what Gaming mode stops", null, (o, e) => DryRun());
+            m.Items.Add("Repair: start all work tools", null, (o, e) => RunTask("Failsafe"));
+            if (EngineOld) m.Items.Add("Update Gaming mode (asks for admin rights)", null, (o, e) => Launch("Gaming mode setup", "powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(Note.Dir, "gaming-mode.ps1") + "\""));
+            m.Items.Add("Open the Gaming mode log", null, (o, e) => Notepad(Path.Combine(Config.DataDir, "log.txt")));
+        }
+        m.Items.Add("-"); m.Items.Add("Quit Work mode", null, (o, e) => Quit());
+    }
+
+    // Work mode updates itself, but the engine in Program Files needs admin rights for that.
+    static bool EngineOld
+    {
+        get
+        {
+            string mine = Path.Combine(Note.Dir, "WorkModeEngine.exe"), used = Config.EngineRoot + "WorkModeEngine.exe";
+            return File.Exists(mine) && File.Exists(used) && FileVersionInfo.GetVersionInfo(mine).ProductVersion != FileVersionInfo.GetVersionInfo(used).ProductVersion;
+        }
+    }
+
+    void Balloon(string t, bool ok)
+    {
+        Note.Write("shown: " + t.Replace("\n", " | "));
+        if (tray.Visible && Requests == null) tray.ShowBalloonTip(8000, "Work mode", t.Length > 250 ? t.Substring(0, 247) + "..." : t, ok ? ToolTipIcon.Info : ToolTipIcon.Warning);
+    }
+    void Tell(string t) { if (mode == Mode.Work) Say(t, true); else Balloon(t, false); }
+
+    void RunTask(string name)
+    {
+        if (Requests != null) { File.AppendAllText(Requests, "task " + name + "\r\n"); return; }
+        Later(() => { Sched.Run(@"\WorkMode\" + name); return true; }, ok => { if (!ok) Tell("That could not be started. Run gaming-mode.ps1 again."); });
+    }
+
+    static void Notepad(string file) { try { Process.Start("notepad.exe", "\"" + file + "\""); } catch (Exception e) { Note.Write(e.Message); } }
+
+    void DryRun()
+    {
+        string f = Path.Combine(Config.DataDir, "check.txt"); DateTime before = File.GetLastWriteTimeUtc(f);
+        Later(() => { Sched.Run(@"\WorkMode\Check"); for (int i = 0; i < 80; i++) { Thread.Sleep(500); if (File.GetLastWriteTimeUtc(f) != before) return true; } return false; },
+            ok => { if (ok) Notepad(f); else Tell("The check did not finish. Open the Gaming mode log."); });
+    }
+
+    // Without "open at sign-in", nothing would show the icon after a restart in Gaming mode. This entry is there only while it is on.
+    static void KeepIcon(bool on)
+    {
+        if (Requests != null) return;
+        try
+        {
+            using (var r = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey))
+                if (on && !AtSignIn) r.SetValue("WorkModeGaming", "\"" + Application.ExecutablePath + "\" --if-gaming"); else r.DeleteValue("WorkModeGaming", false);
+        }
+        catch (Exception e) { Note.Write("sign-in entry: " + e.Message); }
     }
 
     void ToFront() { if (Requests != null) return; TopMost = true; TopMost = false; SetForegroundWindow(Handle); Activate(); }
@@ -226,13 +314,20 @@ class Dashboard : Form
         }
         else if (m.Msg == Program.ShowMessage) ToWork();
         else if (m.Msg == Program.QuitMessage) Quit();
+        else if (m.Msg == Program.TrayMessage) TrayClick(); // tests
         base.WndProc(ref m);
     }
     void Peek() { Sound.Read(snap); Invalidate(); }
 
     // ---------------------------------------------------------------- every second
 
-    void ReadGaming() { try { gm = State.Load(Config.DataDir); } catch (Exception) { } }
+    void ReadGaming()
+    {
+        string old = gm.Phase;
+        try { gm = State.Load(Config.DataDir); unreadable = 0; }
+        catch (Exception e) { if (++unreadable == 15) { Note.Write(e.Message); Tell("Gaming mode's state file is damaged. Right-click the Work mode icon next to the clock and choose Repair."); } return; }
+        if (gm.Phase != old || ticks == 0) KeepIcon(Gaming);
+    }
 
     int ticks;
     void Tick()
@@ -240,8 +335,10 @@ class Dashboard : Form
         ticks++; ReadGaming();
         bool on = gm.Phase == State.On || gm.Phase == State.TurningOn;
         if (wanted != null && (gm.Phase == wanted || gm.OpId != lastOp)) wanted = null;
-        if (wanted != null && DateTime.Now > wantedUntil) { wanted = null; Say("Gaming mode did not react. Try again, or restart the PC.", true); }
-        if (gm.OpId != lastOp && !gm.Busy) { lastOp = gm.OpId; if (!gm.Ok && !on) Say("Gaming mode is off, but: " + gm.Message.Replace("\n", " "), true); }
+        if (wanted != null && DateTime.Now > wantedUntil) { wanted = null; Tell("Gaming mode did not react. Try again, or restart the PC."); }
+        if (gm.OpId != lastOp && !gm.Busy) { lastOp = gm.OpId; if (on) Balloon(gm.Ok ? "Ready to play. Click the grey Work mode icon to come back." : "Gaming mode is on, but:\n" + gm.Message, gm.Ok); else if (!gm.Ok) Say("Gaming mode is off, but: " + gm.Message.Replace("\n", " "), true); }
+        if (gm.Phase == State.On && wanted == null) { if (games.Tick(gm.Since)) { Balloon("No game for " + Config.AutoOffMinutes + " minutes. Turning Work mode on.", true); Switch(false); } } else games.Reset();
+        TrayLook();
         if (!switching && !closing)
         {
             if (on && mode == Mode.Work) ToDesktop(Mode.Gaming);
@@ -251,7 +348,7 @@ class Dashboard : Form
             // the screen got another size
             if (mode == Mode.Work && !switching && WindowState == FormWindowState.Normal && Bounds != Area) Bounds = Area;
         }
-        // A switch that was cut off is finished by the gamepad icon at once. If that icon is not running, this does it.
+        // A switch that was cut off, for example by a power loss, is finished.
         stuck = gm.Busy && wanted == null && !EngineAlive(gm.Pid) ? stuck + 1 : 0;
         if (stuck >= 10 && rescued != gm.OpId) { rescued = gm.OpId; Note.Write("unfinished switch found: " + gm.Phase); Switch(gm.Phase == State.TurningOn); }
         Update_();
@@ -262,7 +359,7 @@ class Dashboard : Form
     }
     static bool EngineAlive(int pid)
     {
-        try { using (Process p = Process.GetProcessById(pid)) return p.ProcessName == "GamingModeEngine"; }
+        try { using (Process p = Process.GetProcessById(pid)) return p.ProcessName == "WorkModeEngine"; }
         catch (ArgumentException) { return false; } catch (InvalidOperationException) { return false; }
     }
 
@@ -335,8 +432,11 @@ class Dashboard : Form
     void GamingOn()
     {
         int n = snap.Chats.Count;
-        string t = n > 0 ? "This stops " + Count(n, "running chat") + ", the emulator and Linux." : "This stops T3 Code" + (ChatsUnknown ? " and any running chats" : "") + ", the emulator and Linux.";
-        ask = new Ask { Title = "Turn on Gaming mode?", Text = t + " Your normal desktop opens. Click the gamepad icon in the taskbar to turn it off and come back here.", Yes = n > 0 ? "Stop chats and play" : "Turn on", Danger = n > 0, Go = () => Switch(true) };
+        if (!Config.StopsChats) n = 0;
+        var stops = new List<string>(); if (n > 0) stops.Add(Count(n, "running chat")); else if (Config.StopsChats) stops.Add("T3 Code" + (ChatsUnknown ? " and its chats" : ""));
+        if (Config.FoundEmulator) stops.Add("the emulator"); if (Config.FoundLinux) stops.Add("Linux");
+        string t = stops.Count == 0 ? "" : "This stops " + (stops.Count == 1 ? stops[0] : string.Join(", ", stops.Take(stops.Count - 1)) + " and " + stops.Last()) + ". ";
+        ask = new Ask { Title = "Turn on Gaming mode?", Text = t + "Your normal desktop opens. To come back, click the grey Work mode icon next to the clock or behind the ^ arrow.", Yes = n > 0 ? "Stop chats and play" : "Turn on", Danger = n > 0, Go = () => Switch(true) };
         focus = ask.Danger ? "no" : "yes"; Invalidate();
     }
 
@@ -344,7 +444,9 @@ class Dashboard : Form
     {
         wanted = on ? State.TurningOn : State.TurningOff; wantedUntil = DateTime.Now.AddSeconds(20); lastOp = gm.OpId; Invalidate();
         if (Requests != null) { File.AppendAllText(Requests, on ? "gaming on\r\n" : "gaming off\r\n"); return; }
-        Later(() => { Sched.Run(@"\GamingMode\" + (on ? "On" : "Off")); return true; }, ok => { if (!ok) { wanted = null; Say("Gaming mode could not be started.", true); } });
+        // An emulator without a task of its own shuts Android down first, so that no data is lost. The engine would just end it.
+        bool gentle = on && Config.FoundEmulator && Config.EmulatorTask == "" && snap.EmulatorBytes > 0; if (gentle) wantedUntil = wantedUntil.AddSeconds(35);
+        Later(() => { if (gentle) EmulatorSwitch.Stop(); Sched.Run(@"\WorkMode\" + (on ? "On" : "Off")); return true; }, ok => { if (!ok) { wanted = null; Tell("The switch could not be started. Run gaming-mode.ps1 again."); } });
     }
 
     static bool Running_() { var l = Process.GetProcesses(); bool r = l.Any(p => EmulatorSwitch.IsEmulator(p.ProcessName)); foreach (Process p in l) p.Dispose(); return r; }
@@ -855,11 +957,11 @@ class Dashboard : Form
         Tap(id, x - 12, y, w + 24, 44, () => Choose(c, set));
     }
 
-    static Icon MakeIcon()
+    static Icon MakeIcon(Color c)
     {
         using (var b = new Bitmap(32, 32))
         {
-            using (var q = Graphics.FromImage(b)) using (var p = Round(1, 3, 30, 26, 7)) using (var bg = new SolidBrush(Color.FromArgb(0, 204, 106))) using (var w = new SolidBrush(Color.FromArgb(5, 26, 15)))
+            using (var q = Graphics.FromImage(b)) using (var p = Round(1, 3, 30, 26, 7)) using (var bg = new SolidBrush(c)) using (var w = new SolidBrush(Color.FromArgb(5, 26, 15)))
             { q.SmoothingMode = SmoothingMode.AntiAlias; q.FillPath(bg, p); q.FillRectangle(w, 8, 17, 4, 7); q.FillRectangle(w, 14, 12, 4, 12); q.FillRectangle(w, 20, 8, 4, 16); }
             return System.Drawing.Icon.FromHandle(b.GetHicon());
         }
@@ -978,7 +1080,7 @@ static class Program
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
-    public static string Title = "Work mode"; public static int ShowMessage, QuitMessage;
+    public static string Title = "Work mode"; public static int ShowMessage, QuitMessage, TrayMessage;
     public static string ReadyName, TestArgs = "", Back; // Back: how the version before an update was open: front, behind or desktop
     public static void LetOthersToFront() { AllowSetForegroundWindow(-1); }
 
@@ -989,16 +1091,19 @@ static class Program
         string cmd = a.Length > 0 ? a[0] : "";
         if (cmd == "--guard") { DesktopShell.Guard(int.Parse(a[1]), a.Length > 2 ? (IntPtr)long.Parse(a[2]) : IntPtr.Zero); return 0; }
         SetProcessDPIAware();
+        if (cmd == "--engine-config") { Config.Load(Note.Dir); Config.WriteEngineIni(a[1]); return 0; }
+        if (cmd == "--if-gaming") try { State s = State.Load(Config.DataDir); if (s.Phase == State.Off) return 0; } catch (Exception) { }
         if (cmd == "--shot") { Config.Load(a.Length > 5 ? a[5] : a[2].StartsWith("demo") ? Path.Combine(Note.Dir, "none") : Note.Dir); // demo pictures do not show the settings of this PC
             Dashboard.Shot(a[1], a[2], int.Parse(a[3]), int.Parse(a[4])); return 0; }
         if (cmd == "--test") { Config.DataDir = a[1]; Note.Dir = a[1]; DesktopShell.Pretend = true; Dashboard.Requests = Path.Combine(a[1], "requests.txt"); TestArgs = "--test \"" + a[1] + "\" " + a[2] + " "; if (a.Length > 3) { Updater.Site = a[3]; TestArgs += a[3] + " "; } }
         // Each test run has its own name everywhere, so it is never mistaken for the real one or for another test.
         string name = cmd == "--test" ? a[2] : "WorkMode"; if (cmd == "--test") Title = name;
-        ShowMessage = RegisterWindowMessage(name + ".Show"); QuitMessage = RegisterWindowMessage(name + ".Quit"); ReadyName = @"Local\" + name + ".Ready";
+        ShowMessage = RegisterWindowMessage(name + ".Show"); QuitMessage = RegisterWindowMessage(name + ".Quit"); TrayMessage = RegisterWindowMessage(name + ".Tray"); ReadyName = @"Local\" + name + ".Ready";
         Config.Load(Note.Dir); if (cmd == "--test") Config.FoundGaming = true;
         bool first;
         using (var m = new Mutex(true, @"Local\" + name, out first))
         {
+            if (!first && cmd == "--if-gaming") return 0;
             if (!first && Back != null) first = TakeOver(m);
             if (!first) { AllowSetForegroundWindow(-1); PostMessage((IntPtr)0xFFFF, cmd == "--quit" ? QuitMessage : ShowMessage, IntPtr.Zero, IntPtr.Zero); return 0; }
             if (cmd == "--quit") return 0;

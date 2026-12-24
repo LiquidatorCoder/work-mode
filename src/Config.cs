@@ -38,16 +38,21 @@ static class Config
     public static string Distro = "", CiUser = "";
     public static string EmulatorRoot = "", EmulatorTask = "", EmulatorExe = "", Avd = "", AdbDevice = "emulator-5554", RelayProcess = "";
     public static int AdbPort = 5037;
-    public const string GamingRoot = @"C:\Program Files\GamingMode\";
-    public static string DataDir = GamingRoot + "data"; // Gaming mode's state file, read only
+    // Gaming mode: the engine that stops the coding tools. Set up by gaming-mode.ps1, in a folder that only admins can change.
+    public static readonly string EngineRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"WorkMode\");
+    public static string DataDir = EngineRoot + "data"; // the state file, read only
+    public static string T3Task = "", LinuxTask = "", LinuxServices = "", GameFolders = "";
+    public static int AutoOffMinutes = 30;
+    // T3 Code is only stopped when a scheduled task can start it again.
+    public static bool StopsChats { get { return FoundChats && T3Task != ""; } }
 
-    static readonly string[] Keys = { "hide", "theme", "accent", "background", "text", "t3_data", "t3_port", "browser", "editor", "linux_distro", "ci_user", "emulator_folder", "emulator_task", "avd", "adb_port", "adb_device", "relay_process", "updates" };
+    static readonly string[] Keys = { "hide", "theme", "accent", "background", "text", "t3_data", "t3_port", "browser", "editor", "linux_distro", "ci_user", "emulator_folder", "emulator_task", "avd", "adb_port", "adb_device", "relay_process", "t3_task", "linux_task", "linux_services", "auto_off_minutes", "game_folders", "updates" };
     static string Home { get { return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } }
     static string Local { get { return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); } }
 
     public static void Load(string dir)
     {
-        var set = Read(Path.Combine(dir, "config.ini"));
+        var set = Ini.Read(Path.Combine(dir, "config.ini"), Keys);
         Func<string, string, string> get = (key, none) => { string v; return set.TryGetValue(key, out v) && v != "" ? Environment.ExpandEnvironmentVariables(v) : none; };
         hidden = get("hide", "").ToLowerInvariant().Split(',').Select(x => x.Trim()).Where(x => x != "").Distinct().ToList();
         Color c;
@@ -63,7 +68,10 @@ static class Config
         Part("chats", () => LoadChats(get));
         Part("linux", () => LoadLinux(get));
         Part("emulator", () => LoadEmulator(get));
-        Part("gaming", () => FoundGaming = File.Exists(GamingRoot + "GamingMode.exe"));
+        Part("gaming", () =>
+        {
+            FoundGaming = File.Exists(EngineRoot + "WorkModeEngine.exe"); GameFolders = get("game_folders", ""); AutoOffMinutes = Number(get("auto_off_minutes", ""), AutoOffMinutes);
+        });
         Part("apps", () => LoadApps(get));
         Note.Write("found: " + Found());
     }
@@ -104,25 +112,6 @@ static class Config
         return string.Join(", ", l);
     }
 
-    public static Dictionary<string, string> Read(string file)
-    {
-        var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        try
-        {
-            if (!File.Exists(file)) return d;
-            foreach (string raw in File.ReadAllLines(file))
-            {
-                string line = raw.Trim(); int i = line.IndexOf('=');
-                if (line == "" || line[0] == ';' || line[0] == '#' || line[0] == '[') continue;
-                string key = i > 0 ? line.Substring(0, i).Trim().ToLowerInvariant() : line;
-                if (i <= 0 || !Keys.Contains(key)) { Note.Write("config.ini: not understood: " + line); continue; }
-                d[key] = line.Substring(i + 1).Trim().Trim('"');
-            }
-        }
-        catch (Exception e) { Note.Write("config.ini could not be read: " + e.Message); }
-        return d;
-    }
-
     static int Number(string text, int none) { int n; return int.TryParse(text, out n) && n > 0 && n < 65536 ? n : none; }
 
     static void LoadChats(Func<string, string, string> get)
@@ -131,6 +120,7 @@ static class Config
         FoundChats = File.Exists(T3Data + "statev2.sqlite");
         try { var m = Regex.Match(File.ReadAllText(T3Data + "server-runtime.json"), "\"port\"\\s*:\\s*(\\d+)"); if (m.Success) T3Port = Number(m.Groups[1].Value, T3Port); } catch (IOException) { }
         T3Port = Number(get("t3_port", ""), T3Port);
+        T3Task = get("t3_task", FoundChats ? Sched.Named("t3code-") : "");
     }
 
     static void LoadLinux(Func<string, string, string> get)
@@ -138,10 +128,11 @@ static class Config
         string first = "";
         using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Lxss"))
             if (k != null) using (var d = k.OpenSubKey(k.GetValue("DefaultDistribution") as string ?? "-")) if (d != null) first = d.GetValue("DistributionName") as string ?? "";
-        Distro = get("linux_distro", first); CiUser = get("ci_user", "");
+        Distro = get("linux_distro", first); CiUser = get("ci_user", ""); LinuxTask = get("linux_task", ""); LinuxServices = get("linux_services", "");
         // Both end up in a command line.
         if (!Regex.IsMatch(Distro, @"^[\w.-]+$")) Distro = "";
         if (!Regex.IsMatch(CiUser, @"^[a-z_][a-z0-9_-]*$")) CiUser = "";
+        if (!Regex.IsMatch(LinuxServices, @"^[\w@. -]*$")) LinuxServices = "";
         FoundLinux = Distro != "";
     }
 
@@ -151,27 +142,13 @@ static class Config
         AdbPort = Number(get("adb_port", ""), Number(Environment.GetEnvironmentVariable("ANDROID_ADB_SERVER_PORT"), AdbPort));
         string sdk = new[] { Environment.GetEnvironmentVariable("ANDROID_HOME"), Environment.GetEnvironmentVariable("ANDROID_SDK_ROOT"), Path.Combine(Local, @"Android\Sdk") }
             .FirstOrDefault(p => !string.IsNullOrEmpty(p) && File.Exists(Path.Combine(p, @"emulator\emulator.exe")));
-        EmulatorRoot = SafeRoot(get("emulator_folder", sdk == null ? "" : Path.Combine(sdk, "emulator")));
+        EmulatorRoot = Ini.SafeRoot(get("emulator_folder", sdk == null ? "" : Path.Combine(sdk, "emulator")));
         if (EmulatorRoot == "") return;
         if (EmulatorTask != "") { FoundEmulator = true; return; }
         string avds = Environment.GetEnvironmentVariable("ANDROID_AVD_HOME"); if (string.IsNullOrEmpty(avds)) avds = Path.Combine(Home, @".android\avd");
         Avd = get("avd", Directory.Exists(avds) ? Directory.GetFiles(avds, "*.ini").Select(Path.GetFileNameWithoutExtension).OrderBy(x => x).FirstOrDefault() ?? "" : "");
         EmulatorExe = EmulatorRoot + "emulator.exe";
         FoundEmulator = File.Exists(EmulatorExe) && Regex.IsMatch(Avd, @"^[\w.-]+$");
-    }
-
-    // Turning the emulator off ends every program in this folder, so a folder that holds anything else is refused.
-    public static string SafeRoot(string folder)
-    {
-        if (string.IsNullOrWhiteSpace(folder) || !Path.IsPathRooted(folder)) return "";
-        string root = Path.GetFullPath(folder).TrimEnd('\\') + "\\";
-        if (!Directory.Exists(root)) return "";
-        var keep = new[] { Environment.SpecialFolder.Windows, Environment.SpecialFolder.System, Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolder.ApplicationData, Environment.SpecialFolder.UserProfile }
-            .Select(f => Environment.GetFolderPath(f)).Concat(new[] { Path.Combine(Local, "Programs"), AppDomain.CurrentDomain.BaseDirectory });
-        string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows) + "\\";
-        if (root.StartsWith(windows, StringComparison.OrdinalIgnoreCase) || keep.Any(p => (p.TrimEnd('\\') + "\\").StartsWith(root, StringComparison.OrdinalIgnoreCase)))
-        { Note.Write("emulator_folder is refused, it holds more than the emulator: " + root); return ""; }
-        return root;
     }
 
     static void LoadApps(Func<string, string, string> get)
@@ -198,5 +175,15 @@ static class Config
                 return File.Exists(exe) ? exe : "";
             }
         }
+    }
+
+    // What Gaming mode stops. gaming-mode.ps1 copies this next to the engine, which never reads the user's own files.
+    public static void WriteEngineIni(string file)
+    {
+        var l = new List<string> { "; Written by gaming-mode.ps1. To change it, edit config.ini and run gaming-mode.ps1 again.", "keep=" + Note.Dir };
+        if (StopsChats) { l.Add("t3_task=" + T3Task); l.Add("t3_folder=" + Path.GetDirectoryName(T3Data.TrimEnd('\\'))); }
+        if (FoundLinux) { l.Add("stop_linux=1"); l.Add("linux_distro=" + Distro); l.Add("linux_task=" + LinuxTask); l.Add("linux_services=" + LinuxServices); }
+        if (FoundEmulator) { l.Add("emulator_task=" + EmulatorTask); l.Add("emulator_folder=" + EmulatorRoot); }
+        File.WriteAllLines(file, l);
     }
 }

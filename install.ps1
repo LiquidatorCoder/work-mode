@@ -30,7 +30,8 @@
       if (@(& $running).Count) { throw 'Work mode is still open. Quit it from its icon in the taskbar, then run this again.' }
     }
     $null = New-Item -ItemType Directory -Force $dir
-    Copy-Item -Force $new $exe; Copy-Item -Force "$scripts\uninstall.ps1", "$scripts\allow-emulator-task.ps1" $dir
+    Copy-Item -Force $new $exe; Copy-Item -Force "$(Split-Path $new)\WorkModeEngine.exe" $dir
+    Copy-Item -Force "$scripts\uninstall.ps1", "$scripts\allow-emulator-task.ps1", "$scripts\gaming-mode.ps1", "$scripts\failsafe.ps1" $dir
 
     $l = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Work mode.lnk")
     $l.TargetPath = $exe; $l.WorkingDirectory = $dir; $l.Description = 'A full-screen dashboard in place of the desktop'; $l.Save()
@@ -45,6 +46,12 @@
     # Only for people who start the emulator with their own scheduled task.
     if ((Test-Path "$dir\config.ini") -and (Select-String -Quiet '^\s*emulator_task\s*=\s*\S' "$dir\config.ini")) {
       powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$dir\allow-emulator-task.ps1"
+    }
+    # Gaming mode is only updated when it was set up from this folder before and has changed.
+    $engine = "$env:ProgramFiles\WorkMode"
+    if ((Test-Path "$engine\engine.ini") -and (Get-Content "$engine\engine.ini") -contains "keep=$dir" -and (Get-Item "$engine\WorkModeEngine.exe").VersionInfo.ProductVersion -ne (Get-Item "$dir\WorkModeEngine.exe").VersionInfo.ProductVersion) {
+      powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$dir\gaming-mode.ps1"
+      if ($LASTEXITCODE) { Write-Warning "Gaming mode still has its old version. To update it, run $dir\gaming-mode.ps1" }
     }
     "Work mode $version is installed. Open it from the Start menu."
     if ($wasOpen) { Start-Process explorer.exe $exe } # opened by the desktop, so it does not end together with this window

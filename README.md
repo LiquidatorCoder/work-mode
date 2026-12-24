@@ -29,6 +29,7 @@ The taskbar, Start menu and Explorer close while Work mode is open. Your other a
 | **Chats** | Running [T3 Code](https://t3.codes) chats, and which of them need your answer |
 | **Linux** | Whether WSL is running, and how much memory it uses. With `ci_user` set, also every job that GitHub Actions runners in it are running |
 | **Android emulator** | Its live screen, with an on/off switch |
+| **Gaming mode** | Stops all of these tools for a game and starts them again. [Optional](#gaming-mode) |
 
 Work mode looks for these tools by itself. If you do not have T3 Code, WSL or the emulator, that part is left out and the rest takes its place:
 
@@ -59,6 +60,35 @@ Then open **Work mode** from the Start menu. The first time, it tells you what w
 | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd> | If you are ever stuck: choose **Run new task** and type `explorer.exe`. |
 
 If Work mode crashes or hangs, a separate guard process opens the desktop again.
+
+## Gaming mode
+
+Your coding tools use memory and processor time that a game could use. **Turn on Gaming mode** stops T3 Code, WSL and the Android emulator, closes Work mode and opens your normal desktop.
+
+A grey Work mode icon then stays next to the clock. Click it to start your tools again and go back to Work mode.
+
+| Icon | Meaning |
+|---|---|
+| Grey | Gaming mode is on, Work mode is off |
+| Orange | Switching |
+| Green | Your normal desktop is open and your tools are running |
+| Red | Gaming mode is on, but something could not be stopped. Point at the icon to read more |
+
+It is not set up at first, because stopping programs needs admin rights. To add it, run this in PowerShell and approve it once:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\WorkMode\gaming-mode.ps1"
+```
+
+If PowerShell says that the file does not exist, run the [install command](#install) again first. Then quit Work mode from its icon and open it again.
+
+- **What it stops:** right-click the icon and choose **Show what Gaming mode stops**. This only makes a list.
+- **T3 Code** is only stopped if a scheduled task can start it again. Running chats are interrupted.
+- **Forgot to switch back?** 30 minutes after your last Steam or Epic game, Work mode comes back by itself. You can turn this off in the same menu.
+- **Something did not start again?** Choose **Repair: start all work tools** in the same menu.
+- **Remove it:** run the same command with `-Remove` at the end.
+
+Run the command again after you change a setting for T3 Code, Linux or the emulator. If an update changed Gaming mode, the menu shows **Update Gaming mode**.
 
 ## Settings
 
@@ -108,6 +138,16 @@ editor = C:\Program Files\Sublime Text\sublime_text.exe
 | `updates` | `off` stops the automatic updates | `on` |
 | `relay_process` | Program that runs while another computer uses the emulator | not used |
 
+For [Gaming mode](#gaming-mode):
+
+| Setting | What it does | Normally |
+|---|---|---|
+| `t3_task` | Scheduled task that starts T3 Code | the task named `t3code-...` |
+| `linux_task` | Scheduled task that keeps WSL running, to stop and start with it | not used |
+| `linux_services` | Services that must run in Linux before it counts as started, such as `ssh` | not checked |
+| `auto_off_minutes` | Minutes after the last game until Work mode comes back | `30` |
+| `game_folders` | More folders with games, separated by `;` | Steam and Epic |
+
 With `emulator_task`, the installer asks for admin rights once, so that you may start and stop that task. You can also run `allow-emulator-task.ps1` from the same folder later.
 
 </details>
@@ -118,7 +158,6 @@ If something looks wrong, see `log.txt` in the same folder.
 
 - Work mode covers your main screen only.
 - Chats are read from T3 Code's own database and never changed. A T3 Code update can break that part.
-- A **Gaming mode** button appears if you have a separate tool in `C:\Program Files\GamingMode`. That tool is not part of this project.
 
 ## Build it yourself
 
@@ -139,7 +178,7 @@ This builds and installs your copy instead of downloading one. Your own build do
 
 | Command | What it does |
 |---|---|
-| `build.ps1` | Only compiles, to `build\WorkMode.exe` |
+| `build.ps1` | Only compiles, to `build\WorkMode.exe` and `build\WorkModeEngine.exe` (Gaming mode) |
 | `tests\run.ps1` | Builds and runs every test that touches nothing real |
 | `tests\real-desktop.ps1` | Closes and reopens your **real** desktop and simulates a crash. Needs an installed Work mode |
 | `build\WorkMode.exe --shot picture.png demo 1920 1080` | Draws the screen with made-up data, as in the pictures here |

@@ -23,7 +23,10 @@ static class ConfigTest
         set("linux_distro=a & calc\r\nci_user=x; reboot\r\nadb_port=99999999"); Is("unsafe distro refused", Config.HasLinux, false); Is("unsafe user refused", Config.CiUser, ""); Is("impossible port ignored", Config.AdbPort, 5037);
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         foreach (string f in new[] { "", " ", "emu", "C:\\", "C:", home, home + "\\", Path.GetDirectoryName(home), win, win + "\\System32", "C:\\Program Files", home + "\\AppData", home + "\\AppData\\Local", home + "\\AppData\\Local\\Programs", dir + "missing", win + "\\..\\" })
-            Is("refused folder '" + f + "'", Config.SafeRoot(f), "");
+            Is("refused folder '" + f + "'", Ini.SafeRoot(f), "");
+        set("t3_task=\\t\r\nlinux_task=\\w\r\nlinux_distro=Test-1\r\nlinux_services=ssh; reboot\r\nemulator_folder=" + dir + "emu\r\nemulator_task=\\e"); Config.FoundChats = true; Config.T3Data = dir + "t3\\userdata\\"; Config.WriteEngineIni(dir + "engine.ini");
+        string eng = File.ReadAllText(dir + "engine.ini"); Is("engine.ini: tools", eng.Contains("t3_task=\\t\r\nt3_folder=" + dir + "t3\r\n") && eng.Contains("linux_task=\\w") && eng.Contains("emulator_folder=" + dir + "emu\\"), true); Is("engine.ini: unsafe services refused", eng.Contains("reboot"), false);
+        Config.FoundChats = Config.FoundLinux = Config.FoundEmulator = false; Config.WriteEngineIni(dir + "engine.ini"); Is("engine.ini: tools that are not here are left alone", File.ReadAllLines(dir + "engine.ini").Length, 2);
         Config.EmulatorRoot = ""; Config.EmulatorTask = ""; Is("no folder: nothing is stopped", EmulatorSwitch.Stop(), true);
         var ci = new Snap(); Linux.Parse("job\t60\tme/app\tTest \\\"a\\\" \\u00e9\tRun tests\njob\t300\tme/api\tBuild\t\njob\t1\t\t\t\nother\t0\n", ci);
         Is("CI jobs, oldest first", string.Join("|", ci.Jobs.ConvertAll(j => j.Repo + ":" + j.Name + ":" + j.Step)), "api:Build:|app:Test \"a\" \u00e9:Run tests|:Starting:"); Is("CI job count", ci.CiJobs, 3);

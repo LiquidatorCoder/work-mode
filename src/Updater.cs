@@ -22,7 +22,7 @@ static class Updater
     static string Old { get { return Path.Combine(Note.Dir, "WorkMode.old.exe"); } }
     static string Temp { get { return Path.Combine(Note.Dir, "update"); } }
     public static string New { get { return Path.Combine(Temp, "WorkMode.exe"); } }
-    static readonly string[] Scripts = { "uninstall.ps1", "allow-emulator-task.ps1" };
+    static readonly string[] Scripts = { "uninstall.ps1", "allow-emulator-task.ps1", "gaming-mode.ps1", "failsafe.ps1", "WorkModeEngine.exe" };
 
     static Version Three(Version v) { return new Version(v.Major, v.Minor, v.Build); }
 

@@ -33,7 +33,7 @@ static class UpdateTest
         dir = Path.GetFullPath(a[0]).TrimEnd('\\') + "\\"; build = AppDomain.CurrentDomain.BaseDirectory;
         if (Directory.Exists(dir)) Directory.Delete(dir, true); Directory.CreateDirectory(dir); Note.Dir = dir;
         var ms = new MemoryStream();
-        using (var z = new ZipArchive(ms, ZipArchiveMode.Create, true)) { z.CreateEntryFromFile(build + @"v2\WorkMode.exe", "WorkMode.exe"); foreach (string n in new[] { "uninstall.ps1", "allow-emulator-task.ps1" }) using (var w = new StreamWriter(z.CreateEntry(n).Open())) w.Write("new"); }
+        using (var z = new ZipArchive(ms, ZipArchiveMode.Create, true)) { z.CreateEntryFromFile(build + @"v2\WorkMode.exe", "WorkMode.exe"); foreach (string n in new[] { "uninstall.ps1", "allow-emulator-task.ps1", "gaming-mode.ps1", "failsafe.ps1", "WorkModeEngine.exe" }) using (var w = new StreamWriter(z.CreateEntry(n).Open())) w.Write("new"); }
         zip = ms.ToArray(); using (var sha = SHA256.Create()) hash = BitConverter.ToString(sha.ComputeHash(zip)).Replace("-", "").ToLower();
         int port; var free = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0); free.Start(); port = ((IPEndPoint)free.LocalEndpoint).Port; free.Stop();
         var site = new HttpListener(); site.Prefixes.Add("http://localhost:" + port + "/"); site.Start(); new Thread(() => Serve(site)) { IsBackground = true }.Start();

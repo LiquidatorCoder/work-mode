@@ -1,0 +1,37 @@
+# Sets up Gaming mode for real, with a stand-in for the emulator, turns it on and off through its tasks and removes it. Only for the build server.
+$ErrorActionPreference = 'Stop'; $p = Split-Path $PSScriptRoot; $dir = "$env:ProgramFiles\WorkMode"; $home_ = "$env:LOCALAPPDATA\WorkMode"
+if (-not $env:CI) { throw 'This changes the real scheduled tasks' }
+$script:bad = 0; function Assert($t, $c) { if (-not $c) { $script:bad++ }; "$(if($c){'PASS'}else{'FAIL'}) $t" }
+function Wait-For($what) { for ($i = 0; $i -lt 120; $i++) { if (& $what) { return $true }; Start-Sleep -Milliseconds 500 }; $false }
+function Get-State($line) { try { [IO.File]::ReadAllText("$dir\data\state.txt") -match "(?m)^$line\s*$" } catch { $false } } # not written yet, or being replaced
+function Invoke-Setup { powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$p\gaming-mode.ps1" @args | Out-Host; $LASTEXITCODE }
+$emu = "$env:TEMP\wm-emulator"; $null = New-Item -ItemType Directory -Force $emu, $home_; Copy-Item "$env:WINDIR\System32\PING.EXE" "$emu\adb.exe"
+[IO.File]::WriteAllText("$home_\config.ini", "emulator_folder = $emu`r`nemulator_task = \WMTest-emu`r`n")
+$null = Register-ScheduledTask -Force -TaskName 'WMTest-emu' -Action (New-ScheduledTaskAction -Execute "$emu\adb.exe" -Argument '-n 9999 127.0.0.1')
+$dummy = { @(Get-Process adb -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$emu\adb.exe" }).Count }
+try {
+  Assert 'set up' ((Invoke-Setup) -eq 0)
+  $names = @(Get-ScheduledTask -TaskPath '\WorkMode\' | ForEach-Object TaskName | Sort-Object) -join ' '; Assert "tasks: $names" ($names -eq 'Check Failsafe Off On')
+  Get-Content "$dir\engine.ini"; Assert 'the engine knows the emulator' ((Get-Content "$dir\engine.ini") -contains 'emulator_task=\WMTest-emu')
+  Start-ScheduledTask -TaskPath '\WorkMode\' -TaskName Check; Assert 'dry run' (Wait-For { Test-Path "$dir\data\check.txt" })
+  Start-ScheduledTask -TaskName 'WMTest-emu'; Assert 'stand-in runs' (Wait-For { (& $dummy) -eq 1 })
+  Start-ScheduledTask -TaskPath '\WorkMode\' -TaskName On; Assert 'on' (Wait-For { Get-State 'phase=on' })
+  Start-Sleep 2; $x = Get-ScheduledTask -TaskName 'WMTest-emu'; "programs: $(& $dummy), task: $($x.State), enabled: $($x.Settings.Enabled)"; Get-CimInstance Win32_Process -Filter "Name='adb.exe'" | Format-List ProcessId, ParentProcessId, CreationDate, ExecutablePath, CommandLine, ThreadCount
+  Assert 'the stand-in was stopped' ((& $dummy) -eq 0); Assert 'and stays off' ((Get-ScheduledTask -TaskName 'WMTest-emu').State -eq 'Disabled')
+  Assert 'no new setup while it is on' ((Invoke-Setup) -ne 0)
+  Start-ScheduledTask -TaskPath '\WorkMode\' -TaskName Off; Assert 'off' (Wait-For { Get-State 'phase=off' }); Assert 'its task is on again' ((Get-ScheduledTask -TaskName 'WMTest-emu').State -eq 'Ready')
+
+  Start-ScheduledTask -TaskPath '\WorkMode\' -TaskName On; $null = Wait-For { Get-State 'phase=on' }
+  foreach ($f in 'state.txt', 'state.txt.bak') { [IO.File]::WriteAllText("$dir\data\$f", 'garbage') }
+  Start-ScheduledTask -TaskPath '\WorkMode\' -TaskName Failsafe
+  Assert 'repair after a damaged state file' (Wait-For { (Test-Path "$dir\data\state.txt.damaged") -and (Get-ScheduledTask -TaskName 'WMTest-emu').State -eq 'Ready' }); Start-Sleep 2
+  Remove-Item "$dir\data\state.txt.bak" -ErrorAction SilentlyContinue
+
+  Start-ScheduledTask -TaskPath '\WorkMode\' -TaskName On; $null = Wait-For { Get-State 'phase=on' }
+  Assert 'removed while on' ((Invoke-Setup -Remove) -eq 0); Assert 'its task is on again after that' ((Get-ScheduledTask -TaskName 'WMTest-emu').State -eq 'Ready')
+  Assert 'nothing is left' (-not (Test-Path $dir) -and -not (Get-ScheduledTask -TaskPath '\WorkMode\' -ErrorAction SilentlyContinue))
+} finally {
+  foreach ($f in 'log.txt', 'failsafe.log') { if (Test-Path "$dir\data\$f") { "--- $f"; Get-Content "$dir\data\$f" } }
+  Get-Process adb -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$emu\adb.exe" } | Stop-Process -Force; Unregister-ScheduledTask -TaskName 'WMTest-emu' -Confirm:$false
+}
+exit $script:bad
