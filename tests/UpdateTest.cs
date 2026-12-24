@@ -52,6 +52,8 @@ static class UpdateTest
         string name = "WorkModeUpdate" + Process.GetCurrentProcess().Id; Program.ReadyName = @"Local\" + name + ".Unit";
         Check("an update that does not start is undone", !Updater.Install("/?") && VersionOf(dir + "WorkMode.exe") == "1.0.0" && !File.Exists(dir + "WorkMode.old.exe"));
         Check("and is not tried again", !Updater.Fetch());
+        Check("but it is when asked by hand", Updater.Fetch(true));
+        tag = ""; Check("by hand, no answer is an error", Error(() => Updater.Fetch(true)).Contains("No release")); tag = "v1.0.1"; Updater.Staged = null;
 
         // the real program, from start to finish
         Directory.Delete(dir + "update", true); File.WriteAllText(dir + "welcomed", ""); File.WriteAllText(dir + "uninstall.ps1", "old"); File.Delete(dir + "log.txt");
@@ -72,6 +74,17 @@ static class UpdateTest
                 Check(back == "desktop" ? "was hidden: stays hidden" : "was behind another window: open", IsWindowVisible(window()) == (back == "behind")); Check("closes nothing", !Log.Contains("pretend close"));
                 PostMessage(window(), quit, IntPtr.Zero, IntPtr.Zero); if (!p.WaitForExit(8000)) { Check("quits", false); p.Kill(); }
             }
+
+        // by hand, with the automatic updates turned off
+        File.Copy(build + @"v1\WorkMode.exe", dir + "WorkMode.exe", true); File.WriteAllText(dir + "config.ini", "updates = off"); File.Delete(dir + "log.txt"); int update = RegisterWindowMessage(name + ".Update");
+        using (Process p = Process.Start(new ProcessStartInfo(dir + "WorkMode.exe", args) { UseShellExecute = false }))
+        {
+            Until(() => IsWindowVisible(window()), 10); Thread.Sleep(5000); Check("updates off: does not look by itself", !Log.Contains("is ready"));
+            PostMessage(window(), update, IntPtr.Zero, IntPtr.Zero); Check("the button finds the update", Until(() => Log.Contains("update 1.0.1 is ready"), 10));
+            Thread.Sleep(3000); Check("and waits for a second click", !p.HasExited && VersionOf(dir + "WorkMode.exe") == "1.0.0");
+            PostMessage(window(), update, IntPtr.Zero, IntPtr.Zero); Check("which installs it", Until(() => Log.Contains("updated to 1.0.1"), 20) && p.WaitForExit(5000) && VersionOf(dir + "WorkMode.exe") == "1.0.1");
+            PostMessage(window(), quit, IntPtr.Zero, IntPtr.Zero); Check("quits", Until(() => window() == IntPtr.Zero, 5));
+        }
         site.Stop(); if (bad > 0) Console.WriteLine(Log);
         Console.WriteLine(bad == 0 ? "ALL PASS" : bad + " FAILED"); return bad;
     }

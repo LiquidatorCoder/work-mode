@@ -45,7 +45,7 @@ irm https://github.com/LiquidatorCoder/work-mode/releases/latest/download/instal
 
 Then open **Work mode** from the Start menu. The first time, it tells you what will happen before it closes anything.
 
-- **Updates:** Work mode looks for a new release every hour, installs it and restarts by itself. It waits while you use its screen or play in Gaming mode. Your settings are kept. To update by hand, run the same command again.
+- **Updates:** Work mode looks for a new release every hour, installs it and restarts by itself. It waits while you use its screen or play in Gaming mode. Your settings are kept. To look right away, click **Check for updates** in the **Customise** panel, or right-click the icon next to the clock. This also works with `updates = off`.
 - **Uninstall:** Windows Settings > Apps > Installed apps > **Work mode**. This also removes its settings.
 
 > [!NOTE]
@@ -97,8 +97,9 @@ Click **Customise** in the bottom bar to:
 - turn panels on and off
 - pick a theme: Dark, Black, Midnight, Plum, Light or Paper
 - set your own accent, background and text colours
+- see your version and check for updates
 
-<img src="docs/customise.png" alt="The Customise panel with switches for each part, six themes and colours">
+<img src="docs/customise.png" alt="The Customise panel with switches for each part, six themes, colours and the update button">
 
 Changes show at once and are saved in `config.ini`.
 
@@ -135,7 +136,7 @@ editor = C:\Program Files\Sublime Text\sublime_text.exe
 | `emulator_task` | Scheduled task that starts the emulator, instead of `avd` | not used |
 | `adb_port` | Port of the adb server | `5037` |
 | `adb_device` | Name of the emulator in adb | `emulator-5554` |
-| `updates` | `off` stops the automatic updates | `on` |
+| `updates` | `off` stops the automatic updates. **Check for updates** still works | `on` |
 | `relay_process` | Program that runs while another computer uses the emulator | not used |
 
 For [Gaming mode](#gaming-mode):

@@ -27,7 +27,8 @@ static class Updater
     static Version Three(Version v) { return new Version(v.Major, v.Minor, v.Build); }
 
     // Only the installed copy of a release. Who built Work mode from source (0.0.0) keeps that build.
-    public static bool Possible { get { return Config.Updates && Current > new Version(0, 0, 0) && Application.ExecutablePath.Equals(Exe, StringComparison.OrdinalIgnoreCase); } }
+    public static bool Released { get { return Current > new Version(0, 0, 0) && Application.ExecutablePath.Equals(Exe, StringComparison.OrdinalIgnoreCase); } }
+    public static bool Possible { get { return Config.Updates && Released; } } // by itself
 
     // Asks the website, not the API: that one refuses after 60 questions an hour from one network. Null when there is no release.
     static Version Latest()
@@ -41,11 +42,13 @@ static class Updater
     }
 
     // Downloads the newest release if it is newer than this one. Changes nothing outside the "update" folder.
-    public static bool Fetch()
+    // By hand, a version that did not start before gets another chance, and no answer is an error instead of "nothing new".
+    public static bool Fetch(bool byHand = false)
     {
+        if (byHand) bad = null;
         try { File.Delete(Old); } catch (Exception) { } // left by the update before
         ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-        Version v = Latest();
+        Version v = Latest(); if (v == null && byHand) throw new InvalidDataException("No release was found");
         if (v == null || v <= Current || v == bad) { Staged = null; return false; }
         if (v == Staged && File.Exists(New)) return true;
         Staged = null; if (Directory.Exists(Temp)) Directory.Delete(Temp, true); Directory.CreateDirectory(Temp);
