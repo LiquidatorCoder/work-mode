@@ -23,6 +23,9 @@ static class ConfigTest
         foreach (string f in new[] { "", " ", "emu", "C:\\", "C:", home, home + "\\", Path.GetDirectoryName(home), win, win + "\\System32", "C:\\Program Files", home + "\\AppData", home + "\\AppData\\Local", home + "\\AppData\\Local\\Programs", dir + "missing", win + "\\..\\" })
             Is("refused folder '" + f + "'", Config.SafeRoot(f), "");
         Config.EmulatorRoot = ""; Config.EmulatorTask = ""; Is("no folder: nothing is stopped", EmulatorSwitch.Stop(), true);
+        var x = new Snap(); Linux.Parse("job\t60\tme/app\tTest \\\"a\\\" \\u00e9\tRun tests\njob\t300\tme/api\tBuild\t\njob\t1\t\t\t\nother\t0\n", x);
+        Is("CI jobs, oldest first", string.Join("|", x.Jobs.ConvertAll(j => j.Repo + ":" + j.Name + ":" + j.Step)), "api:Build:|app:Test \"a\" \u00e9:Run tests|:Starting:"); Is("CI job count", x.CiJobs, 3);
+        Linux.Parse("job\t60\tme/app", x); Is("a cut-off answer is ignored", x.Jobs.Count, 3); Linux.Parse("other\t2\n", x); Is("no runner, but other CI work", x.Jobs.Count + "/" + x.CiJobs, "0/2");
         Console.WriteLine(bad == 0 ? "PASS" : "FAIL"); return bad;
     }
 }
