@@ -1,4 +1,4 @@
-using System; using System.IO;
+using System; using System.IO; using System.Linq;
 // Reading config.ini, and refusing emulator folders that hold more than the emulator.
 static class ConfigTest
 {
@@ -9,7 +9,7 @@ static class ConfigTest
         string dir = Path.GetFullPath(a[0]).TrimEnd('\\') + "\\"; if (Directory.Exists(dir)) Directory.Delete(dir, true); Directory.CreateDirectory(dir + "emu"); Note.Dir = dir;
         Action<string> set = t =>
         {
-            File.WriteAllText(dir + "config.ini", t); Config.HasChats = Config.HasLinux = Config.HasEmulator = false; Config.EmulatorRoot = Config.EmulatorTask = Config.CiUser = ""; Config.AdbPort = 5037; Config.Load(dir);
+            File.WriteAllText(dir + "config.ini", t); Config.FoundChats = Config.FoundLinux = Config.FoundEmulator = false; Config.EmulatorRoot = Config.EmulatorTask = Config.CiUser = ""; Config.AdbPort = 5037; Config.Load(dir);
         };
         set("; note\r\n[x]\r\nADB_PORT = 5039\r\nlinux_distro=Test-1\r\nci_user=runner\r\nemulator_folder=\"" + dir + "emu\"\r\nemulator_task=\\some task\r\nnonsense\r\neditor=C:\\x=y.exe");
         Is("adb port", Config.AdbPort, 5039); Is("distro", Config.Distro, "Test-1"); Is("linux on", Config.HasLinux, true); Is("ci user", Config.CiUser, "runner");
@@ -17,15 +17,35 @@ static class ConfigTest
         Is("bad line is logged", File.ReadAllText(dir + "log.txt").Contains("not understood: nonsense"), true);
         set("hide = linux, Emulator\r\nlinux_distro=Test-1\r\nemulator_folder=" + dir + "emu\r\nemulator_task=t");
         Is("hide linux", Config.HasLinux, false); Is("hide emulator", Config.HasEmulator, false);
+        Is("a hidden panel can be turned on", Config.Panels().Any(p => p[0] == "linux"), true); Config.Show("linux", true); Is("turned on", Config.HasLinux, true);
         set("emulator_folder=" + dir + "emu"); Is("folder without emulator.exe and without a task: no emulator", Config.HasEmulator, false);
         set("linux_distro=a & calc\r\nci_user=x; reboot\r\nadb_port=99999999"); Is("unsafe distro refused", Config.HasLinux, false); Is("unsafe user refused", Config.CiUser, ""); Is("impossible port ignored", Config.AdbPort, 5037);
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         foreach (string f in new[] { "", " ", "emu", "C:\\", "C:", home, home + "\\", Path.GetDirectoryName(home), win, win + "\\System32", "C:\\Program Files", home + "\\AppData", home + "\\AppData\\Local", home + "\\AppData\\Local\\Programs", dir + "missing", win + "\\..\\" })
             Is("refused folder '" + f + "'", Config.SafeRoot(f), "");
         Config.EmulatorRoot = ""; Config.EmulatorTask = ""; Is("no folder: nothing is stopped", EmulatorSwitch.Stop(), true);
-        var x = new Snap(); Linux.Parse("job\t60\tme/app\tTest \\\"a\\\" \\u00e9\tRun tests\njob\t300\tme/api\tBuild\t\njob\t1\t\t\t\nother\t0\n", x);
-        Is("CI jobs, oldest first", string.Join("|", x.Jobs.ConvertAll(j => j.Repo + ":" + j.Name + ":" + j.Step)), "api:Build:|app:Test \"a\" \u00e9:Run tests|:Starting:"); Is("CI job count", x.CiJobs, 3);
-        Linux.Parse("job\t60\tme/app", x); Is("a cut-off answer is ignored", x.Jobs.Count, 3); Linux.Parse("other\t2\n", x); Is("no runner, but other CI work", x.Jobs.Count + "/" + x.CiJobs, "0/2");
+        var ci = new Snap(); Linux.Parse("job\t60\tme/app\tTest \\\"a\\\" \\u00e9\tRun tests\njob\t300\tme/api\tBuild\t\njob\t1\t\t\t\nother\t0\n", ci);
+        Is("CI jobs, oldest first", string.Join("|", ci.Jobs.ConvertAll(j => j.Repo + ":" + j.Name + ":" + j.Step)), "api:Build:|app:Test \"a\" \u00e9:Run tests|:Starting:"); Is("CI job count", ci.CiJobs, 3);
+        Linux.Parse("job\t60\tme/app", ci); Is("a cut-off answer is ignored", ci.Jobs.Count, 3); Linux.Parse("other\t2\n", ci); Is("no runner, but other CI work", ci.Jobs.Count + "/" + ci.CiJobs, "0/2");
+        // colors
+        set(""); Is("default background", Look.Hex(Look.Now.Bg), "#0D0F12"); Is("default accent", Look.Hex(Look.Now.Accent), "#00CC6A");
+        set("theme = Paper\r\naccent=blue\r\nbackground=#FFFFFF\r\ntext=nope"); Is("theme", Config.Theme, "paper"); Is("accent", Look.Now.AccentId, "blue"); Is("own background", Look.Hex(Look.Now.Bg), "#FFFFFF"); Is("bad color ignored", Config.TextColor, "");
+        set("theme=nope"); Is("unknown theme ignored", Config.Theme, "");
+        Is("unreadable text is replaced", Look.Hex(Look.Make("dark", "", "#777777", "#787878").Ink), "#000000");
+        foreach (var t in Look.Themes) foreach (string c in Look.Accents.Select(x => x.Id).Concat(new[] { "#000000", "#FFFFFF", "#808080", "#FFFF00" })) foreach (string b in new[] { "", "#000000", "#808080", "#FFFFFF" })
+        {
+            Look l = Look.Make(t.Id, c, b, "");
+            bool ok = new[] { l.Ink, l.Dim, l.Amber, l.Red }.All(x => Look.Contrast(x, l.Bg) >= 4.5) && Look.Contrast(l.Dim, l.Panel) >= Math.Min(4.5, Look.Contrast(l.Ink, l.Panel)) && Look.Contrast(l.Accent, l.Bg) >= 3 && Look.Contrast(l.OnAccent, l.Accent) >= 4 && Look.Contrast(l.OnRed, l.Red) >= 4;
+            if (!ok) Is("readable: " + t.Id + " " + c + " " + b, false, true);
+        }
+        // saving
+        string ini = dir + "config.ini"; set("; my note\r\nHide = linux, later\r\nadb_port=5039\r\nhide=linux, later"); Config.Save(dir, "hide", Config.Show("meters", false), "theme", "light", "accent", "");
+        Is("saving keeps the rest", File.ReadAllText(ini), "; my note\r\nhide = linux, later, meters\r\nadb_port=5039\r\ntheme = light\r\n");
+        Config.Load(dir); Is("saved panel is off", Config.Shown("meters"), false); Is("saved theme", Config.Theme, "light");
+        Config.Save(dir, "hide", "", "theme", ""); Is("empty values are removed", File.ReadAllText(ini), "; my note\r\nadb_port=5039\r\n");
+        File.Delete(ini); Config.Save(dir, "theme", "plum"); Is("a new file is made", File.ReadAllText(ini), "theme = plum\r\n");
+        var old = new byte[] { 59, 0xE9, 13, 10 }; File.WriteAllBytes(ini, old); bool refused = false; try { Config.Save(dir, "theme", "plum"); } catch (Exception) { refused = true; }
+        Is("a file in another encoding is not damaged", refused && File.ReadAllBytes(ini).SequenceEqual(old), true);
         Console.WriteLine(bad == 0 ? "PASS" : "FAIL"); return bad;
     }
 }
