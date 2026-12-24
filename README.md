@@ -62,10 +62,20 @@ If Work mode crashes or hangs, a separate guard process opens the desktop again.
 
 ## Settings
 
-None are needed. To change what Work mode found, create `%LOCALAPPDATA%\WorkMode\config.ini` with only the lines you want. Then click **Show desktop**, right-click the green icon in the taskbar, choose **Quit Work mode** and open it again.
+Click **Customise** in the bottom bar to:
+
+- turn panels on and off
+- pick a theme: Dark, Black, Midnight, Plum, Light or Paper
+- set your own accent, background and text colours
+
+<img src="docs/customise.png" alt="The Customise panel with switches for each part, six themes and colours">
+
+Changes show at once and are saved in `config.ini`.
+
+Nothing else is needed. To change what Work mode found, create or edit `%LOCALAPPDATA%\WorkMode\config.ini` with only the lines you want. Then click **Show desktop**, right-click the green icon in the taskbar, choose **Quit Work mode** and open it again.
 
 ```ini
-; leave parts out: chats, linux, emulator, gaming
+; leave parts out
 hide = linux, emulator
 
 ; use other programs for the Browser and editor buttons
@@ -80,7 +90,10 @@ editor = C:\Program Files\Sublime Text\sublime_text.exe
 
 | Setting | What it does | Normally |
 |---|---|---|
-| `hide` | Parts to leave out: `chats`, `linux`, `emulator`, `gaming` | nothing |
+| `hide` | Parts to leave out: `meters` (CPU, memory and disk), `memory` (apps using the most), `windows`, `chats`, `linux`, `emulator`, `gaming` | nothing |
+| `theme` | `dark`, `black`, `midnight`, `plum`, `light` or `paper` | `dark` |
+| `accent` | `green`, `teal`, `blue`, `violet`, `pink`, `grey` or a colour such as `#FF8800` | from the theme |
+| `background`, `text` | A colour such as `#101820` | from the theme |
 | `browser` | Program for the Browser button and for T3 Code | your default browser |
 | `editor` | Program for the editor button | VS Code, Cursor or Windsurf |
 | `t3_data` | T3 Code's data folder | `%USERPROFILE%\.t3\userdata` |
