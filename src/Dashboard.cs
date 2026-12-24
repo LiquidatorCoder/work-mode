@@ -43,7 +43,7 @@ class Dashboard : Form
    
     readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 1000 };
     readonly NotifyIcon tray = new NotifyIcon();
-    bool fetching; DateTime nextLook = DateTime.UtcNow.AddSeconds(Requests == null ? 60 : 2);
+    bool fetching, installing, demo; DateTime nextLook = DateTime.UtcNow.AddSeconds(Requests == null ? 60 : 2);
     Process guard; Graphics g; string lastOp = "", rescued = ""; int stuck, minute;
     public static string Requests; // tests: switch requests are written here and nothing is started
 
@@ -174,6 +174,7 @@ class Dashboard : Form
             if (EngineOld) m.Items.Add("Update Gaming mode (asks for admin rights)", null, (o, e) => Launch("Gaming mode setup", "powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(Note.Dir, "gaming-mode.ps1") + "\""));
             m.Items.Add("Open the Gaming mode log", null, (o, e) => Notepad(Path.Combine(Config.DataDir, "log.txt")));
         }
+        if (Updater.Released && !Gaming) { m.Items.Add("-"); m.Items.Add(new ToolStripMenuItem(UpdateText, null, (o, e) => UpdateByHand()) { Enabled = !fetching && !installing }); }
         m.Items.Add("-"); m.Items.Add("Quit Work mode", null, (o, e) => Quit());
     }
 
@@ -260,17 +261,40 @@ class Dashboard : Form
         if (DateTime.UtcNow >= nextLook)
         {
             nextLook = DateTime.UtcNow.AddHours(1); fetching = true;
-            Later(Updater.Fetch, ok => fetching = false); return;
+            Later(() => Updater.Fetch(), ok => fetching = false); return;
         }
         if (Updater.Staged == null || ask != null || tuning || emuBusy || closeLater || wanted != null) return;
         bool work = mode == Mode.Work; if (work && front && Requests == null && IdleMs < 30000) return; // somebody is using this screen
-        switching = true; string back = !work ? "desktop" : front ? "front" : "behind"; // nothing else can switch until the new version has started
+        InstallUpdate();
+    }
+
+    void InstallUpdate()
+    {
+        bool work = mode == Mode.Work; switching = installing = true; Invalidate(); string back = !work ? "desktop" : front ? "front" : "behind"; // nothing else can switch until the new version has started
         Later(() => Updater.Install(Program.TestArgs + "--updated " + back), ok =>
         {
-            switching = false;
-            if (!ok) { Say("An update could not be installed. This version keeps running.", true); return; }
+            switching = installing = false;
+            if (!ok) { Tell("An update could not be installed. This version keeps running."); return; }
             // The desktop stays as it is: the new version takes over from here.
             closing = true; clock.Stop(); tray.Visible = false; Program.LetOthersToFront(); Application.Exit();
+        });
+    }
+
+    // The button in the customise panel and in the menu of the icon. The first click looks for a new version, the second installs it.
+    // This also works when the automatic updates are off.
+    string UpdateText { get { return installing ? "Installing..." : fetching ? "Checking..." : Updater.Staged != null ? "Install " + Updater.Staged : "Check for updates"; } }
+    void UpdateByHand()
+    {
+        if (fetching || installing || !Updater.Released) return;
+        if (switching || closing || welcome || mode == Mode.Gaming || gm.Busy || wanted != null || emuBusy || closeLater) { Tell("Work mode is busy. Try again in a moment."); return; }
+        if (Updater.Staged != null) { InstallUpdate(); return; }
+        nextLook = DateTime.UtcNow.AddHours(1); fetching = true; Invalidate();
+        Later(() => { Updater.Fetch(true); return true; }, ok =>
+        {
+            fetching = false; Version v = Updater.Staged; bool work = mode == Mode.Work;
+            if (!ok) { Tell("The update check failed. Check your internet connection and try again."); return; }
+            string t = v == null ? "You have the newest version, " + Updater.Current + "." : "Work mode " + v + " is ready. " + (work ? "Click Install to restart into it." : Config.Updates ? "It is installed now." : "Right-click this icon to install it.");
+            if (work) Say(t, false); else Balloon(t, true);
         });
     }
 
@@ -315,6 +339,7 @@ class Dashboard : Form
         else if (m.Msg == Program.ShowMessage) ToWork();
         else if (m.Msg == Program.QuitMessage) Quit();
         else if (m.Msg == Program.TrayMessage) TrayClick(); // tests
+        else if (m.Msg == Program.UpdateMessage) UpdateByHand(); // tests
         base.WndProc(ref m);
     }
     void Peek() { Sound.Read(snap); Invalidate(); }
@@ -944,6 +969,12 @@ class Dashboard : Form
         {
             if (Look.Contrast(c, Bg) < 4.5) Say("That text colour is too hard to read on this background.", true); else Config.TextColor = Look.Hex(c);
         });
+
+        y += 68; T("Updates", F(BodyBold, 18), Dim, m, y); y += 34; T("Version " + Updater.Current, F(Body, 19), Ink, m, y + 9);
+        if (!demo && !Updater.Released) { TR("This copy does not update itself", F(Body, 16), Dim, m + iw, y + 12); return; }
+        string u = UpdateText; bool idle = !fetching && !installing, main = idle && Updater.Staged != null, hot = idle && hover == "tupdate"; Font uf = F(main ? BodyBold : Body, 16); float uw = Width_(u, uf) + 32;
+        Fill(main ? hot ? AccentHot : Accent : hot ? ButtonHot : Button_, m + iw - uw, y + 3, uw, 38, 8); T(u, uf, main ? OnAccent : idle ? Ink : Dim, m + iw - uw + 16, y + 11);
+        if (idle) Tap("tupdate", m + iw - uw, y + 3, uw, 38, UpdateByHand);
     }
     void Swatch(string id, Color c, float x, float y, bool sel, Action go)
     {
@@ -992,7 +1023,7 @@ class Dashboard : Form
     {
         if (scene.StartsWith("demo") || scene == "welcome")
         {
-            var e = new Dashboard { snap = new Snap(), welcome = scene == "welcome", tuning = scene == "demo-customise" }; Demo(scene, e.snap);
+            var e = new Dashboard { snap = new Snap(), welcome = scene == "welcome", tuning = scene == "demo-customise", demo = true }; Demo(scene, e.snap);
             var rn = new Random(4); double c = 23; for (int i = 0; i < 90; i++) { c = Math.Max(6, Math.Min(70, c + rn.Next(-7, 8))); Push(e.cpu, c); Push(e.ram, 54 + i * 0.03); Push(e.disk, rn.Next(10) > 7 ? rn.Next(5, 40) : 2); }
             if (e.welcome) e.focus = "start"; Save(e, file, w, h); return;
         }
@@ -1080,7 +1111,7 @@ static class Program
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
-    public static string Title = "Work mode"; public static int ShowMessage, QuitMessage, TrayMessage;
+    public static string Title = "Work mode"; public static int ShowMessage, QuitMessage, TrayMessage, UpdateMessage;
     public static string ReadyName, TestArgs = "", Back; // Back: how the version before an update was open: front, behind or desktop
     public static void LetOthersToFront() { AllowSetForegroundWindow(-1); }
 
@@ -1098,7 +1129,7 @@ static class Program
         if (cmd == "--test") { Config.DataDir = a[1]; Note.Dir = a[1]; DesktopShell.Pretend = true; Dashboard.Requests = Path.Combine(a[1], "requests.txt"); TestArgs = "--test \"" + a[1] + "\" " + a[2] + " "; if (a.Length > 3) { Updater.Site = a[3]; TestArgs += a[3] + " "; } }
         // Each test run has its own name everywhere, so it is never mistaken for the real one or for another test.
         string name = cmd == "--test" ? a[2] : "WorkMode"; if (cmd == "--test") Title = name;
-        ShowMessage = RegisterWindowMessage(name + ".Show"); QuitMessage = RegisterWindowMessage(name + ".Quit"); TrayMessage = RegisterWindowMessage(name + ".Tray"); ReadyName = @"Local\" + name + ".Ready";
+        ShowMessage = RegisterWindowMessage(name + ".Show"); QuitMessage = RegisterWindowMessage(name + ".Quit"); TrayMessage = RegisterWindowMessage(name + ".Tray"); UpdateMessage = RegisterWindowMessage(name + ".Update"); ReadyName = @"Local\" + name + ".Ready";
         Config.Load(Note.Dir); if (cmd == "--test") Config.FoundGaming = true;
         bool first;
         using (var m = new Mutex(true, @"Local\" + name, out first))
