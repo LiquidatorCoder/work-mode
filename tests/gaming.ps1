@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'; $p = Split-Path $PSScriptRoot; $dir = "$env:Pro
 if (-not $env:CI) { throw 'This changes the real scheduled tasks' }
 $script:bad = 0; function Assert($t, $c) { if (-not $c) { $script:bad++ }; "$(if($c){'PASS'}else{'FAIL'}) $t" }
 function Wait-For($what) { for ($i = 0; $i -lt 120; $i++) { if (& $what) { return $true }; Start-Sleep -Milliseconds 500 }; $false }
-function Get-State($line) { [bool](Select-String -Quiet "^$line\s*$" "$dir\data\state.txt" -ErrorAction SilentlyContinue) }
+function Get-State($line) { try { [IO.File]::ReadAllText("$dir\data\state.txt") -match "(?m)^$line\s*$" } catch { $false } } # not written yet, or being replaced
 function Invoke-Setup { powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$p\gaming-mode.ps1" @args | Out-Host; $LASTEXITCODE }
 $emu = "$env:TEMP\wm-emulator"; $null = New-Item -ItemType Directory -Force $emu, $home_; Copy-Item "$env:WINDIR\System32\PING.EXE" "$emu\adb.exe"
 [IO.File]::WriteAllText("$home_\config.ini", "emulator_folder = $emu`r`nemulator_task = \WMTest-emu`r`n")
