@@ -39,7 +39,7 @@ class Dashboard : Form
     Bitmap phone; DateTime phoneAt;
     readonly List<Hit> hits = new List<Hit>(); string hover = "", focus = "";
     bool welcome, tuning; Ask ask; string toast = ""; bool toastBad; DateTime toastUntil;
-    string wanted; DateTime wantedUntil; bool emuBusy; string emuText = ""; int chatPage, winPage;
+    string wanted; DateTime wantedUntil; bool emuBusy; string emuText = ""; int chatPage, winPage, ciPage;
    
     readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 1000 };
     readonly NotifyIcon tray = new NotifyIcon();
@@ -307,8 +307,9 @@ class Dashboard : Form
                     bool was = x.Emulator == Emu.Ready || x.Emulator == Emu.Stuck;
                     x.Emulator = (DateTime.Now - badSince).TotalSeconds > (was ? 20 : 180) ? Emu.Stuck : was ? x.Emulator : Emu.Starting;
                 }
-                if (n % 30 == 2 && x.Linux && Config.HasLinux && Config.CiUser != "" && Requests == null) Try(() => x.CiJobs = Linux.Jobs());
-                if (!x.Linux || !Config.HasLinux) x.CiJobs = -1;
+                if (n % (Away ? 30 : 10) == 2 && x.Linux && Config.HasLinux && Config.CiUser != "" && Requests == null) Try(() => Linux.Read(x));
+                // A busy Linux can be slow to answer, so the last answer stays for a while.
+                if (!x.Linux || !Config.HasLinux || (DateTime.UtcNow - x.JobsAt).TotalSeconds > 90) { x.CiJobs = -1; x.Jobs = new List<Job>(); }
             }
             s = x; n++;
             try { BeginInvoke((Action)(() => { snap = x; Push(cpu, x.Cpu); Push(ram, 100.0 * x.RamUsed / Math.Max(1, x.RamTotal)); Push(disk, x.DiskBusy); })); } catch (InvalidOperationException) { return; }
@@ -484,7 +485,7 @@ class Dashboard : Form
         }
 
         // The panels below share the room of those that are turned off.
-        float top = meters ? 448 : 196, h = H - top - 168; bool two = Config.HasChats ? mem || wins : mem && wins;
+        float top = meters ? 448 : 196, h = H - top - 168; bool two = Config.HasChats || snap.Jobs.Count > 0 ? mem || wins : mem && wins;
         float split = M + (left - M) * (Config.HasChats ? 0.58f : 0.5f), w1 = two ? split - M - 32 : left - M, x2 = split + 32, w2 = left - split - 32;
         if (Config.HasChats)
         {
@@ -496,7 +497,9 @@ class Dashboard : Form
         {
             float room = h - (Config.HasLinux ? 128 : 0);
             if (wins) WindowsPart(M, top, w1, room, 50);
-            if (mem) MemoryPart(wins ? x2 : M, top, wins ? w2 : w1, wins ? 7 : Math.Min(10, (int)((room - 52) / 40)));
+            // CI jobs go below the memory list, or into the column that is free.
+            bool both = wins && mem; float used = mem ? MemoryPart(wins ? x2 : M, top, wins ? w2 : w1, wins ? snap.Jobs.Count > 0 ? 4 : 7 : Math.Min(10, (int)((room - 52) / 40))) + 12 : 0, cy = both ? used : -10;
+            CiPart(wins || mem ? x2 : M, top + cy, wins || mem ? w2 : w1, CiRows((wins || mem ? h : room) - cy));
             if (Config.HasLinux) { float by = top + h - 104; Rule(M, by, w1); LinuxTool(M, by + 18, w1); }
         }
         if (Config.HasEmulator) EmulatorPart(right, 64, phoneW, H);
@@ -590,17 +593,22 @@ class Dashboard : Form
             T((run > 0 ? run + " running" : "") + (run > 0 && rest > 0 ? ", " : "") + (rest > 0 ? rest + " waiting" : ""), F(Body, 18), Dim, hx, y + 9);
             if (snap.Helpers > 0) TR("+ " + Count(snap.Helpers, "helper agent"), F(Body, 18), Dim, x + w, y + 9);
         }
-        float cy = y + 50, row = 54; int fit = Math.Max(1, (int)((h - 50 - 116) / row));
+        // CI jobs share this space. They get at least 3 rows, and the chats move closer together when they would not fit.
+        float room = h - 50 - 116; int jobs = CiRows(room - Math.Min(n, 3) * 54); room -= CiHeight(jobs);
+        bool close = jobs > 0 && n * 54 > room; float cy = y + 50, row = close ? 38 : 54; int fit = Math.Max(1, (int)(room / row));
         if (n == 0) T(!snap.T3Up ? "It normally starts by itself within a few minutes." : snap.ChatsKnown ? "Chats you start from any device show up here." : "This can happen after a T3 Code update.", F(Body, 18), Dim, x, cy);
         var order = snap.Chats.OrderByDescending(c => c.NeedsYou).ToList(); int shown = n > fit ? fit - 1 : n; if (chatPage * shown >= n) chatPage = 0; int from = chatPage * shown, to = Math.Min(n, from + shown);
         for (int i = from; i < to; i++, cy += row)
         {
             Chat c = order[i]; Color s = c.NeedsYou ? Amber : c.State == "running" ? Good : Dim;
-            Rule(x, cy, w); Dot(s, x + 2, cy + 15);
+            Rule(x, cy, w); Dot(s, x + 2, cy + (close ? 14 : 15));
             string st = c.NeedsYou ? "Needs your answer" : c.State == "running" ? Ago(c.Since) : c.State == "waiting" ? "Waiting" : c.State == "queued" ? "Queued" : "Starting"; float sw = Width_(st, F(Body, 18));
+            if (close) { Row(c.Title, c.Project, st, c.NeedsYou ? Amber : Dim, x, cy, w); continue; }
             T(c.Title, F(BodyBold, 19), Ink, x + 28, cy + 5, w - 28 - sw - 24); T(c.Project, F(Body, 16), Dim, x + 28, cy + 28, w - 28 - sw - 24); TR(st, F(Body, 18), c.NeedsYou ? Amber : Dim, x + w, cy + 6);
         }
-        if (n > shown) { cy = y + 50 + shown * row; Rule(x, cy, w); T(More(n, from, to), F(Body, 18), hover == "chats" ? Ink : Dim, x + 28, cy + 12); Tap("chats", x, cy + 2, w, 42, () => { chatPage++; Invalidate(); }); }
+        if (n > shown) { cy = y + 50 + shown * row; Rule(x, cy, w); T(More(n, from, to), F(Body, 18), hover == "chats" ? Ink : Dim, x + 28, cy + (close ? 6 : 12)); Tap("chats", x, cy + 2, w, close ? 34 : 42, () => { chatPage++; Invalidate(); }); }
+
+        CiPart(x, y + h - 124 - CiHeight(jobs), w, jobs);
 
         // what work mode keeps running
         float by = y + h - 104, col = w / (Config.HasLinux ? 3 : 2); Rule(x, by, w); by += 18;
@@ -608,11 +616,35 @@ class Dashboard : Form
         Tool("Other devices", !snap.T3Up ? "Can't connect" : snap.Tunnel ? "Can connect" : "Can't connect", snap.T3Up && snap.Tunnel ? Good : Amber, x + col, by, col);
         if (Config.HasLinux) LinuxTool(x + 2 * col, by, col);
     }
+    // One line: the name, more about it in grey, and a short state on the right.
+    void Row(string name, string about, string state, Color c, float x, float y, float w)
+    {
+        Font f = F(BodyBold, 18); float sw = Width_(state, F(Body, 17)), room = w - 28 - sw - 24, nw = Math.Min(Width_(name, f) + 2, room * 0.6f);
+        T(name, f, Ink, x + 28, y + 6, nw); T(about, F(Body, 17), Dim, x + 28 + nw + 14, y + 7, room - nw - 14); TR(state, F(Body, 17), c, x + w, y + 7);
+    }
+
+    // What the CI runners inside Linux are doing. Left out while no job runs.
+    int CiRows(float room) { return Math.Min(snap.Jobs.Count, Math.Max(3, (int)((room - CiHead) / CiRow))); }
+    const float CiHead = 58, CiRow = 38;
+    static float CiHeight(int rows) { return rows == 0 ? 0 : CiHead + rows * CiRow; }
+    void CiPart(float x, float y, float w, int rows)
+    {
+        int n = snap.Jobs.Count; if (rows == 0) return;
+        T(Count(n, "CI job"), F(Big, 28), Ink, x, y + 10);
+        int shown = n > rows ? rows - 1 : n; if (ciPage * shown >= n) ciPage = 0; int from = ciPage * shown, to = Math.Min(n, from + shown); float cy = y + CiHead;
+        for (int i = from; i < to; i++, cy += CiRow)
+        {
+            Job j = snap.Jobs[i]; Rule(x, cy, w); Dot(Good, x + 2, cy + 14);
+            Row(j.Name, j.Repo + (j.Repo != "" && j.Step != "" ? ", " : "") + j.Step, (DateTime.UtcNow - j.Since).TotalMinutes < 1 ? "under 1 min" : Ago(j.Since), Dim, x, cy, w);
+        }
+        if (n > shown) { cy = y + CiHead + shown * CiRow; Rule(x, cy, w); T(More(n, from, to), F(Body, 17), hover == "ci" ? Ink : Dim, x + 28, cy + 7); Tap("ci", x, cy + 2, w, 34, () => { ciPage++; Invalidate(); }); }
+    }
+
     // With a CI user, Linux is expected to run all the time. Without one it is fine when it is off.
     void LinuxTool(float x, float y, float w)
     {
         bool ci = Config.CiUser != "";
-        Tool(ci ? "Linux (CI)" : "Linux", !snap.Linux ? ci ? "Stopped" : "Off" : snap.CiJobs > 0 ? "Job running" : (ci ? "Ready, " : "Running, ") + Gb(snap.LinuxBytes), snap.Linux ? Good : ci ? Red : Dim, x, y, w);
+        Tool(ci ? "Linux (CI)" : "Linux", !snap.Linux ? ci ? "Stopped" : "Off" : snap.CiJobs > 0 && snap.Jobs.Count == 0 ? "Job running" : (ci && snap.Jobs.Count == 0 ? "Ready, " : "Running, ") + Gb(snap.LinuxBytes), snap.Linux ? Good : ci ? Red : Dim, x, y, w);
     }
     static string More(int n, int from, int to) { return (from + 1) + "\u2013" + to + " of " + n + ". Show " + (to >= n ? "the first ones" : "the next ones"); }
     void Tool(string name, string state, Color c, float x, float y, float w) { Dot(c, x + 2, y + 8); T(name, F(BodyBold, 18), Ink, x + 24, y, w - 30); T(state, F(Body, 17), Dim, x + 24, y + 26, w - 30); }
@@ -845,6 +877,8 @@ class Dashboard : Form
         for (int i = 0; i < apps.Length; i++) if (s.Apps.Count < 9 && (Config.HasLinux || apps[i] != "vmmemWSL")) s.Apps.Add(new AppUse { Name = apps[i], Bytes = (long)(2100 / (i * 0.6 + 1)) << 20, Cpu = i == 2 ? 11 : i == 0 ? 4 : 0 });
         foreach (string t in new[] { "shop-app - Visual Studio Code", "Pull requests - Browser", "npm run dev - Terminal", "Design notes - Notepad" }) s.Windows.Add(new Win { Title = t, Handle = (IntPtr)(s.Windows.Count + 1) });
         s.Linux = Config.HasLinux; s.LinuxBytes = 750L << 20;
+        if (all || scene == "demo-ci") foreach (string t in new[] { "Checks|shop-app|Run unit tests|7", "Build (android, release)|shop-app|Run ./gradlew assembleRelease --stacktrace|4", "review|shop-api|Run actions/checkout@v4|0" }) { string[] v = t.Split('|'); s.Jobs.Add(new Job { Name = v[0], Repo = v[1], Step = v[2], Since = DateTime.UtcNow.AddMinutes(-int.Parse(v[3])) }); }
+        if (scene == "demo-ci") { Config.CiUser = "runner"; Config.FoundChats = false; }
         if (!Config.HasChats) return;
         s.T3Up = s.ChatsKnown = s.Tunnel = true;
         s.Chats.Add(new Chat { Title = "Add dark mode to settings", Project = "shop-app", State = "running", Since = DateTime.UtcNow.AddMinutes(-12), NeedsYou = true });
@@ -870,6 +904,7 @@ class Dashboard : Form
         {
             for (int i = 0; i < 9; i++) s.Chats.Add(new Chat { Title = "A chat with a really long title that goes on and on, number " + i + ", about the settings screen redesign", Project = "project-" + i, State = i % 4 == 0 ? "queued" : "running", Since = DateTime.UtcNow.AddMinutes(-i * 47), NeedsYou = i == 5 });
             for (int i = 0; i < 12; i++) s.Windows.Add(new Win { Title = "Document " + i + " with a long window title - Visual Studio Code - Administrator", Handle = (IntPtr)(i + 1) });
+            for (int i = 0; i < 7; i++) s.Jobs.Add(new Job { Name = "Integration tests on every device (" + i + ", release)", Repo = "project-" + i, Step = "Run a step with a long name that does not fit", Since = DateTime.UtcNow.AddMinutes(-i * 33) });
             s.Remote = true; s.EmulatorApp = "com.example.averylongpackagename.development.debug"; d.Say("Windows kept its desktop open. It is still running behind this screen.", true);
         }
         d.snap = s; if (scene == "ask") d.GamingOn(); if (scene == "hover") { d.hover = "aFiles"; d.focus = "game"; }
@@ -881,13 +916,59 @@ class Dashboard : Form
     }
 }
 
+class Job { public string Name = "", Repo = "", Step = ""; public DateTime Since; }
+
 static class Linux
 {
-    // Programs of the CI user, apart from its login session ("-bash" is an idle login shell, a job's own bash has another name). Only asked while Linux already runs, so this never starts it.
-    public static int Jobs()
+    // Finds every GitHub Actions runner that has a job (its Runner.Worker process) and reads the job, repository and current step from that runner's own log.
+    // Output, separated by tabs: "job", seconds, repository, job, step. Then "other" and the number of programs of the CI user when no runner is there, for other CI systems:
+    // without its login session ("-bash" is an idle login shell, a job's own bash has another name).
+    const string Script = @"
+all=$(ps -eo pid=,etimes=,args=)
+printf '%s\n' ""$all"" | grep -E '/Runner\.Worker( |$)' | while read -r pid age rest; do
+  exe=$(readlink /proc/$pid/exe) || continue
+  case $exe in */Runner.Worker) ;; *) continue ;; esac
+  log=$(ls -t ""${exe%/*/*}""/_diag/Worker_*.log 2>/dev/null | head -n 1)
+  job= repo= step=
+  if [ -n ""$log"" ]; then
+    job=$(sed -n 's/^ *""jobDisplayName"": *""\(.*\)"",* *$/\1/p;T;q' ""$log"")
+    repo=$(sed -n '/""k"": *""repository""/{n;s/^ *""v"": *""\(.*\)"",* *$/\1/p;T;q}' ""$log"")
+    step=$(grep -a ""Processing step: DisplayName='"" ""$log"" | tail -n 1 | sed ""s/.*DisplayName='\(.*\)'.*/\1/"")
+  fi
+  printf 'job\t%s\t%s\t%s\t%s\n' ""$age"" ""$repo"" ""$job"" ""$(printf %s ""$step"" | tr '\t' ' ')""
+done
+n=0
+printf '%s\n' ""$all"" | grep -qE '/Runner\.Listener( |$)' || n=$(ps -u USER -o comm=,args= | grep -vcE '^(systemd|\(sd-pam\)|sshd|dbus)|^bash +-bash$')
+printf 'other\t%s\n' ""$n""
+";
+
+    // Only asked while Linux already runs, so this never starts it.
+    public static void Read(Snap x)
     {
-        var i = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "wsl.exe"), "-d " + Config.Distro + " -u root -- sh -c \"ps -u " + Config.CiUser + " -o comm=,args= | grep -vcE '^(systemd|\\(sd-pam\\)|sshd|dbus)|^bash +-bash$'\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardInput = true };
-        using (var p = Process.Start(i)) { p.StandardInput.Close(); var t = p.StandardOutput.ReadToEndAsync(); if (!p.WaitForExit(8000)) { p.Kill(); return -1; } int n; return int.TryParse(t.Result.Trim(), out n) ? n : -1; }
+        // In base64, because quotes do not survive the way through wsl.exe.
+        string code = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(Script.Replace("\r", "").Replace("USER", Config.CiUser)));
+        var i = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "wsl.exe"), "-d " + Config.Distro + " -u root -- sh -c \"echo " + code + " | base64 -d | sh\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardInput = true, StandardOutputEncoding = System.Text.Encoding.UTF8 };
+        using (var p = Process.Start(i)) { p.StandardInput.Close(); var t = p.StandardOutput.ReadToEndAsync(); if (!p.WaitForExit(8000)) { p.Kill(); return; } Parse(t.Result, x); }
+    }
+
+    public static void Parse(string text, Snap x)
+    {
+        var jobs = new List<Job>(); int other = -1;
+        foreach (string line in text.Split('\n'))
+        {
+            string[] v = line.TrimEnd('\r').Split('\t'); int n;
+            if (v.Length < 2 || !int.TryParse(v[1], out n)) continue;
+            if (v[0] == "other") other = n;
+            // Right after its start a runner has not written the names yet.
+            if (v[0] == "job" && v.Length == 5) jobs.Add(new Job { Since = DateTime.UtcNow.AddSeconds(-n), Repo = v[2].Substring(v[2].LastIndexOf('/') + 1), Name = v[3] == "" ? "Starting" : Plain(v[3]), Step = v[4] });
+        }
+        if (other < 0) return; // cut off
+        x.Jobs = jobs.OrderBy(j => j.Since).ToList(); x.CiJobs = Math.Max(other, jobs.Count); x.JobsAt = DateTime.UtcNow;
+    }
+    // The job's name comes out of JSON.
+    static string Plain(string t)
+    {
+        return System.Text.RegularExpressions.Regex.Replace(t, @"\\(u([0-9a-fA-F]{4})|.)", m => m.Groups[2].Success ? ((char)Convert.ToInt32(m.Groups[2].Value, 16)).ToString() : "nrtbf".Contains(m.Groups[1].Value) ? " " : m.Groups[1].Value);
     }
 }
 

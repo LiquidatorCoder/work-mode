@@ -25,6 +25,9 @@ static class ConfigTest
         foreach (string f in new[] { "", " ", "emu", "C:\\", "C:", home, home + "\\", Path.GetDirectoryName(home), win, win + "\\System32", "C:\\Program Files", home + "\\AppData", home + "\\AppData\\Local", home + "\\AppData\\Local\\Programs", dir + "missing", win + "\\..\\" })
             Is("refused folder '" + f + "'", Config.SafeRoot(f), "");
         Config.EmulatorRoot = ""; Config.EmulatorTask = ""; Is("no folder: nothing is stopped", EmulatorSwitch.Stop(), true);
+        var ci = new Snap(); Linux.Parse("job\t60\tme/app\tTest \\\"a\\\" \\u00e9\tRun tests\njob\t300\tme/api\tBuild\t\njob\t1\t\t\t\nother\t0\n", ci);
+        Is("CI jobs, oldest first", string.Join("|", ci.Jobs.ConvertAll(j => j.Repo + ":" + j.Name + ":" + j.Step)), "api:Build:|app:Test \"a\" \u00e9:Run tests|:Starting:"); Is("CI job count", ci.CiJobs, 3);
+        Linux.Parse("job\t60\tme/app", ci); Is("a cut-off answer is ignored", ci.Jobs.Count, 3); Linux.Parse("other\t2\n", ci); Is("no runner, but other CI work", ci.Jobs.Count + "/" + ci.CiJobs, "0/2");
         // colors
         set(""); Is("default background", Look.Hex(Look.Now.Bg), "#0D0F12"); Is("default accent", Look.Hex(Look.Now.Accent), "#00CC6A");
         set("theme = Paper\r\naccent=blue\r\nbackground=#FFFFFF\r\ntext=nope"); Is("theme", Config.Theme, "paper"); Is("accent", Look.Now.AccentId, "blue"); Is("own background", Look.Hex(Look.Now.Bg), "#FFFFFF"); Is("bad color ignored", Config.TextColor, "");

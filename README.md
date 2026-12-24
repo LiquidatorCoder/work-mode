@@ -27,7 +27,7 @@ The taskbar, Start menu and Explorer close while Work mode is open. Your other a
 | **Open windows** | Switch to any window, or close it |
 | **App buttons** | Browser, terminal, editor, files, Task Manager and Windows Settings |
 | **Chats** | Running [T3 Code](https://t3.codes) chats, and which of them need your answer |
-| **Linux** | Whether WSL is running, and how much memory it uses |
+| **Linux** | Whether WSL is running, and how much memory it uses. With `ci_user` set, also every job that GitHub Actions runners in it are running |
 | **Android emulator** | Its live screen, with an on/off switch |
 
 Work mode looks for these tools by itself. If you do not have T3 Code, WSL or the emulator, that part is left out and the rest takes its place:
@@ -99,7 +99,7 @@ editor = C:\Program Files\Sublime Text\sublime_text.exe
 | `t3_data` | T3 Code's data folder | `%USERPROFILE%\.t3\userdata` |
 | `t3_port` | T3 Code's port | read from T3 Code, else `3773` |
 | `linux_distro` | WSL distribution | your default one |
-| `ci_user` | Linux user that runs CI jobs. Shows whether a job is running | not used |
+| `ci_user` | Linux user that runs CI jobs. Shows the running GitHub Actions jobs of all runners in `linux_distro`, with their current step. For other CI systems it only shows whether a job is running | not used |
 | `emulator_folder` | Folder with the emulator. Turning it off ends **every program in this folder** | `emulator` in the Android SDK |
 | `avd` | Virtual device to start | the first one |
 | `emulator_task` | Scheduled task that starts the emulator, instead of `avd` | not used |

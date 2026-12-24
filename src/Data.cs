@@ -22,7 +22,7 @@ class Snap
     public List<AppUse> Apps = new List<AppUse>();
     public List<Win> Windows = new List<Win>();
     public bool T3Up, Tunnel, ChatsKnown; public List<Chat> Chats = new List<Chat>(); public int Helpers;
-    public bool Linux; public int CiJobs = -1; public long LinuxBytes;
+    public bool Linux; public int CiJobs = -1; public List<Job> Jobs = new List<Job>(); public DateTime JobsAt; public long LinuxBytes;
     public Emu Emulator; public long EmulatorBytes; public string EmulatorApp = ""; public bool Remote;
     public string Network = ""; public int Battery = -1; public bool Charging;
     public float Volume = -1; public bool Muted;
