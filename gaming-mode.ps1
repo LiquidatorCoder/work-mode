@@ -55,7 +55,7 @@ try {
       if ($phase -eq 'damaged') { foreach ($t in Get-Tasks) { try { $x = $svc.GetFolder('\').GetTask($t) } catch { continue }; try { $x.Enabled = $true } catch { throw "This task could not be turned on again: $t. Nothing was removed." } } }
       elseif ($phase -ne 'off') { throw 'Gaming mode could not be turned off. Nothing was removed.' }
     }
-    $left = if (Test-Path $state) { (Select-String -Path $state -Pattern '^disabled=(.+)$').Matches | ForEach-Object { $_.Groups[1].Value.Trim() } | Where-Object { $_ } }
+    $left = if (Test-Path $state) { Get-Content $state | Where-Object { $_ -match '^disabled=\s*\S' } | ForEach-Object { ($_ -split '=', 2)[1].Trim() } }
     if ($left -and (Get-Phase) -eq 'off') { throw "These tasks could not be turned on again: $left. Nothing was removed." }
     Get-ScheduledTask -TaskPath $folder -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false
     try { $svc.GetFolder('\').DeleteFolder('WorkMode', 0) } catch { }
