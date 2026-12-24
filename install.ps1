@@ -47,6 +47,6 @@
       powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$dir\allow-emulator-task.ps1"
     }
     "Work mode $version is installed. Open it from the Start menu."
-    if ($wasOpen) { Start-Process $exe }
+    if ($wasOpen) { Start-Process explorer.exe $exe } # opened by the desktop, so it does not end together with this window
   } finally { if ($temp) { Remove-Item $temp -Recurse -Force -ErrorAction SilentlyContinue } }
 } $PSScriptRoot
