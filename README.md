@@ -44,7 +44,7 @@ irm https://github.com/LiquidatorCoder/work-mode/releases/latest/download/instal
 
 Then open **Work mode** from the Start menu. The first time, it tells you what will happen before it closes anything.
 
-- **Update:** run the same command again. Your settings are kept.
+- **Updates:** Work mode looks for a new release every hour, installs it and restarts by itself. It waits while you use its screen or play in Gaming mode. Your settings are kept. To update by hand, run the same command again.
 - **Uninstall:** Windows Settings > Apps > Installed apps > **Work mode**. This also removes its settings.
 
 > [!NOTE]
@@ -92,6 +92,7 @@ editor = C:\Program Files\Sublime Text\sublime_text.exe
 | `emulator_task` | Scheduled task that starts the emulator, instead of `avd` | not used |
 | `adb_port` | Port of the adb server | `5037` |
 | `adb_device` | Name of the emulator in adb | `emulator-5554` |
+| `updates` | `off` stops the automatic updates | `on` |
 | `relay_process` | Program that runs while another computer uses the emulator | not used |
 
 With `emulator_task`, the installer asks for admin rights once, so that you may start and stop that task. You can also run `allow-emulator-task.ps1` from the same folder later.
@@ -116,7 +117,7 @@ cd work-mode
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-This builds and installs your copy instead of downloading one.
+This builds and installs your copy instead of downloading one. Your own build does not update itself.
 
 <details>
 <summary><b>For developers</b></summary>

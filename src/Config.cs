@@ -11,6 +11,7 @@ static class Config
     // Parts of the screen. A part that this PC does not have is left out.
     public static bool HasChats, HasLinux, HasEmulator, HasGaming;
 
+    public static bool Updates = true;
     public static string T3Data = "";
     public static int T3Port = 3773;
     public static string Browser = "", Editor = "", EditorName = "", Terminal = "powershell.exe";
@@ -20,7 +21,7 @@ static class Config
     public const string GamingRoot = @"C:\Program Files\GamingMode\";
     public static string DataDir = GamingRoot + "data"; // Gaming mode's state file, read only
 
-    static readonly string[] Keys = { "hide", "t3_data", "t3_port", "browser", "editor", "linux_distro", "ci_user", "emulator_folder", "emulator_task", "avd", "adb_port", "adb_device", "relay_process" };
+    static readonly string[] Keys = { "hide", "t3_data", "t3_port", "browser", "editor", "linux_distro", "ci_user", "emulator_folder", "emulator_task", "avd", "adb_port", "adb_device", "relay_process", "updates" };
     static string Home { get { return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } }
     static string Local { get { return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); } }
 
@@ -29,6 +30,7 @@ static class Config
         var set = Read(Path.Combine(dir, "config.ini"));
         Func<string, string, string> get = (key, none) => { string v; return set.TryGetValue(key, out v) && v != "" ? Environment.ExpandEnvironmentVariables(v) : none; };
         var hide = get("hide", "").ToLowerInvariant().Split(',').Select(x => x.Trim()).ToList();
+        Updates = !get("updates", "on").Equals("off", StringComparison.OrdinalIgnoreCase);
         // One part that cannot be read must not keep the others from showing.
         Part("chats", hide, () => LoadChats(get));
         Part("linux", hide, () => LoadLinux(get));
