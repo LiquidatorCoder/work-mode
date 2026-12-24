@@ -18,6 +18,7 @@ static class ConfigTest
         set("hide = linux, Emulator\r\nlinux_distro=Test-1\r\nemulator_folder=" + dir + "emu\r\nemulator_task=t");
         Is("hide linux", Config.HasLinux, false); Is("hide emulator", Config.HasEmulator, false);
         Is("a hidden panel can be turned on", Config.Panels().Any(p => p[0] == "linux"), true); Config.Show("linux", true); Is("turned on", Config.HasLinux, true);
+        Is("updates are on", Config.Updates, true); set("updates = Off"); Is("updates off", Config.Updates, false);
         set("emulator_folder=" + dir + "emu"); Is("folder without emulator.exe and without a task: no emulator", Config.HasEmulator, false);
         set("linux_distro=a & calc\r\nci_user=x; reboot\r\nadb_port=99999999"); Is("unsafe distro refused", Config.HasLinux, false); Is("unsafe user refused", Config.CiUser, ""); Is("impossible port ignored", Config.AdbPort, 5037);
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
@@ -27,6 +28,9 @@ static class ConfigTest
         string eng = File.ReadAllText(dir + "engine.ini"); Is("engine.ini: tools", eng.Contains("t3_task=\\t\r\nt3_folder=" + dir + "t3\r\n") && eng.Contains("linux_task=\\w") && eng.Contains("emulator_folder=" + dir + "emu\\"), true); Is("engine.ini: unsafe services refused", eng.Contains("reboot"), false);
         Config.FoundChats = Config.FoundLinux = Config.FoundEmulator = false; Config.WriteEngineIni(dir + "engine.ini"); Is("engine.ini: tools that are not here are left alone", File.ReadAllLines(dir + "engine.ini").Length, 2);
         Config.EmulatorRoot = ""; Config.EmulatorTask = ""; Is("no folder: nothing is stopped", EmulatorSwitch.Stop(), true);
+        var ci = new Snap(); Linux.Parse("job\t60\tme/app\tTest \\\"a\\\" \\u00e9\tRun tests\njob\t300\tme/api\tBuild\t\njob\t1\t\t\t\nother\t0\n", ci);
+        Is("CI jobs, oldest first", string.Join("|", ci.Jobs.ConvertAll(j => j.Repo + ":" + j.Name + ":" + j.Step)), "api:Build:|app:Test \"a\" \u00e9:Run tests|:Starting:"); Is("CI job count", ci.CiJobs, 3);
+        Linux.Parse("job\t60\tme/app", ci); Is("a cut-off answer is ignored", ci.Jobs.Count, 3); Linux.Parse("other\t2\n", ci); Is("no runner, but other CI work", ci.Jobs.Count + "/" + ci.CiJobs, "0/2");
         // colors
         set(""); Is("default background", Look.Hex(Look.Now.Bg), "#0D0F12"); Is("default accent", Look.Hex(Look.Now.Accent), "#00CC6A");
         set("theme = Paper\r\naccent=blue\r\nbackground=#FFFFFF\r\ntext=nope"); Is("theme", Config.Theme, "paper"); Is("accent", Look.Now.AccentId, "blue"); Is("own background", Look.Hex(Look.Now.Bg), "#FFFFFF"); Is("bad color ignored", Config.TextColor, "");

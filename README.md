@@ -27,7 +27,7 @@ The taskbar, Start menu and Explorer close while Work mode is open. Your other a
 | **Open windows** | Switch to any window, or close it |
 | **App buttons** | Browser, terminal, editor, files, Task Manager and Windows Settings |
 | **Chats** | Running [T3 Code](https://t3.codes) chats, and which of them need your answer |
-| **Linux** | Whether WSL is running, and how much memory it uses |
+| **Linux** | Whether WSL is running, and how much memory it uses. With `ci_user` set, also every job that GitHub Actions runners in it are running |
 | **Android emulator** | Its live screen, with an on/off switch |
 | **Gaming mode** | Stops all of these tools for a game and starts them again. [Optional](#gaming-mode) |
 
@@ -45,7 +45,7 @@ irm https://github.com/LiquidatorCoder/work-mode/releases/latest/download/instal
 
 Then open **Work mode** from the Start menu. The first time, it tells you what will happen before it closes anything.
 
-- **Update:** run the same command again. Your settings are kept.
+- **Updates:** Work mode looks for a new release every hour, installs it and restarts by itself. It waits while you use its screen or play in Gaming mode. Your settings are kept. To update by hand, run the same command again.
 - **Uninstall:** Windows Settings > Apps > Installed apps > **Work mode**. This also removes its settings.
 
 > [!NOTE]
@@ -88,7 +88,7 @@ Then quit Work mode from its icon and open it again.
 - **Something did not start again?** Choose **Repair: start all work tools** in the same menu.
 - **Remove it:** run the same command with `-Remove` at the end.
 
-Run the command again after you change a setting for T3 Code, Linux or the emulator.
+Run the command again after you change a setting for T3 Code, Linux or the emulator. If an update changed Gaming mode, the menu shows **Update Gaming mode**.
 
 ## Settings
 
@@ -129,12 +129,13 @@ editor = C:\Program Files\Sublime Text\sublime_text.exe
 | `t3_data` | T3 Code's data folder | `%USERPROFILE%\.t3\userdata` |
 | `t3_port` | T3 Code's port | read from T3 Code, else `3773` |
 | `linux_distro` | WSL distribution | your default one |
-| `ci_user` | Linux user that runs CI jobs. Shows whether a job is running | not used |
+| `ci_user` | Linux user that runs CI jobs. Shows the running GitHub Actions jobs of all runners in `linux_distro`, with their current step. For other CI systems it only shows whether a job is running | not used |
 | `emulator_folder` | Folder with the emulator. Turning it off ends **every program in this folder** | `emulator` in the Android SDK |
 | `avd` | Virtual device to start | the first one |
 | `emulator_task` | Scheduled task that starts the emulator, instead of `avd` | not used |
 | `adb_port` | Port of the adb server | `5037` |
 | `adb_device` | Name of the emulator in adb | `emulator-5554` |
+| `updates` | `off` stops the automatic updates | `on` |
 | `relay_process` | Program that runs while another computer uses the emulator | not used |
 
 For [Gaming mode](#gaming-mode):
@@ -168,7 +169,7 @@ cd work-mode
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-This builds and installs your copy instead of downloading one.
+This builds and installs your copy instead of downloading one. Your own build does not update itself.
 
 <details>
 <summary><b>For developers</b></summary>
