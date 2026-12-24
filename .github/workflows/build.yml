@@ -22,7 +22,7 @@ jobs:
           $version = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME.Substring(1) } else { '0.0.0' }
           ./build.ps1 -Version $version
           $null = New-Item -ItemType Directory dist
-          Compress-Archive build/WorkMode.exe, uninstall.ps1, allow-emulator-task.ps1, LICENSE dist/WorkMode.zip
+          Compress-Archive build/WorkMode.exe, build/WorkModeEngine.exe, uninstall.ps1, allow-emulator-task.ps1, gaming-mode.ps1, failsafe.ps1, LICENSE dist/WorkMode.zip
           [IO.File]::WriteAllText("$PWD/dist/WorkMode.zip.sha256", (Get-FileHash dist/WorkMode.zip -Algorithm SHA256).Hash.ToLower() + "  WorkMode.zip`n")
           Copy-Item install.ps1 dist
       - uses: actions/upload-artifact@v4

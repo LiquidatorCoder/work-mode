@@ -13,6 +13,7 @@ $r=$a.TotalProcessorTime.TotalSeconds; Start-Sleep 10; $a.Refresh(); "work mode:
 Set-Phase turning_on; Start-Sleep 3; Assert 'gaming turning on: hidden' (-not [W.U]::Shown())
 Set-Phase on; Start-Sleep 2; Assert 'gaming on: hidden' (-not [W.U]::Shown())
 Assert 'message sent' ([W.U]::Send("WorkModeTest$PID.Show")); Start-Sleep 2; Assert 'cannot open while gaming is on' (-not [W.U]::Shown())
+Assert 'nothing asked yet' (-not (Test-Path "$d\requests.txt")); $null=[W.U]::Send("WorkModeTest$PID.Tray"); Start-Sleep 2; Assert 'a click on the icon turns gaming off' ((Get-Content "$d\requests.txt" -Raw) -eq "gaming off`r`n"); Remove-Item "$d\requests.txt" -ErrorAction SilentlyContinue
 $r=$a.TotalProcessorTime.TotalSeconds; Start-Sleep 5; $a.Refresh(); "gaming mode: cpu $([math]::Round(($a.TotalProcessorTime.TotalSeconds-$r)/5/[Environment]::ProcessorCount*100,2))%"
 Set-Phase turning_off; Start-Sleep 3; Assert 'gaming turning off: dashboard back' ([W.U]::Shown())
 Assert 'no rescue too early' (-not (Test-Path "$d\requests.txt")); Start-Sleep 11; Assert 'a cut-off switch is finished, once' ((Get-Content "$d\requests.txt" -Raw) -eq "gaming off`r`n")

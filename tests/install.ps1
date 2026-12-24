@@ -8,7 +8,7 @@ try {
   $env:LOCALAPPDATA = "$root\local"; $env:APPDATA = "$root\roaming"; $dir = "$root\local\WorkMode"; $lnk = "$root\roaming\Microsoft\Windows\Start Menu\Programs\Work mode.lnk"
   $others = @(Get-Process WorkMode -ErrorAction SilentlyContinue).Count
   & "$p\install.ps1"
-  Assert 'files' ((Test-Path "$dir\WorkMode.exe") -and (Test-Path "$dir\uninstall.ps1")); Assert 'Start menu' (Test-Path $lnk)
+  Assert 'files' (@('WorkMode.exe', 'WorkModeEngine.exe', 'uninstall.ps1', 'gaming-mode.ps1', 'failsafe.ps1' | Where-Object { -not (Test-Path "$dir\$_") }).Count -eq 0); Assert 'Start menu' (Test-Path $lnk)
   $k = Get-ItemProperty $key; Assert 'Apps entry' ($k.DisplayName -eq 'Work mode' -and $k.InstallLocation -eq $dir -and $k.DisplayVersion -eq '0.0.0')
   Set-Content "$dir\config.ini" 'hide = linux'; & "$p\install.ps1"; Assert 'an update keeps config.ini' ((Get-Content "$dir\config.ini") -eq 'hide = linux')
   # what Windows runs from its Apps list
