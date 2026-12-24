@@ -80,7 +80,7 @@ It is not set up at first, because stopping programs needs admin rights. To add 
 powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\WorkMode\gaming-mode.ps1"
 ```
 
-Then quit Work mode from its icon and open it again.
+If PowerShell says that the file does not exist, run the [install command](#install) again first. Then quit Work mode from its icon and open it again.
 
 - **What it stops:** right-click the icon and choose **Show what Gaming mode stops**. This only makes a list.
 - **T3 Code** is only stopped if a scheduled task can start it again. Running chats are interrupted.

@@ -19,14 +19,15 @@ static class EngineTest
 
     static int Main(string[] args)
     {
-        string dir = Path.Combine(Path.GetTempPath(), "wmtest-" + Process.GetCurrentProcess().Id);
+        DateTime began = DateTime.Now; string dir = Path.Combine(Path.GetTempPath(), "wmtest-" + Process.GetCurrentProcess().Id);
         Directory.CreateDirectory(dir);
         EngineConfig.DataDir = Path.Combine(dir, "data"); Note.Dir = EngineConfig.DataDir; Directory.CreateDirectory(Note.Dir);
         try { Matching(); StateFile(); GameFolders(); AutoOffRules(); Integration(dir); }
         finally
         {
             foreach (string t in new[] { "WMTest-wsl", "WMTest-t3", "WMTest-emu" }) Schtasks("/delete /f /tn \\" + t);
-            foreach (var p in Procs.List().Where(p => p.Path.StartsWith(dir, StringComparison.OrdinalIgnoreCase))) Procs.Kill(p);
+            // Ending the stand-in for Linux ends only conhost, not the ping it started.
+            foreach (var p in Procs.List().Where(p => p.Path.StartsWith(dir, StringComparison.OrdinalIgnoreCase) || p.Created >= began && p.Name.Equals("ping.exe", StringComparison.OrdinalIgnoreCase) && p.Cmd.EndsWith("-n 9999 127.0.0.1"))) Procs.Kill(p);
             Console.WriteLine("--- engine log of the dummy run\r\n" + (File.Exists(Path.Combine(Note.Dir, "log.txt")) ? File.ReadAllText(Path.Combine(Note.Dir, "log.txt")) : "(none)"));
             Thread.Sleep(500);
             try { Directory.Delete(dir, true); } catch (Exception e) { Console.WriteLine("cleanup: " + e.Message); }
