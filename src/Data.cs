@@ -13,6 +13,8 @@ using System.Text.RegularExpressions;
 
 class AppUse { public string Name; public double Cpu; public long Bytes; public int Count; }
 class Chat { public string Title, Project, State; public DateTime Since; public bool NeedsYou; }
+// One AI account. Extra: another weekly limit of the same account, such as one model's own.
+class Limit { public string Name, Extra = ""; public double Used, ExtraUsed; public DateTime Resets, Checked; public bool Monthly; }
 class Win { public IntPtr Handle; public string Title; public System.Drawing.Bitmap Icon; }
 enum Emu { Off, Starting, Ready, Stuck }
 
@@ -21,7 +23,7 @@ class Snap
     public double Cpu, DiskBusy; public long RamUsed, RamTotal, DiskFree, DiskTotal;
     public List<AppUse> Apps = new List<AppUse>();
     public List<Win> Windows = new List<Win>();
-    public bool T3Up, Tunnel, ChatsKnown; public List<Chat> Chats = new List<Chat>(); public int Helpers;
+    public bool T3Up, Tunnel, ChatsKnown; public List<Chat> Chats = new List<Chat>(); public int Helpers; public List<Limit> Limits = new List<Limit>();
     public bool Linux; public int CiJobs = -1; public List<Job> Jobs = new List<Job>(); public DateTime JobsAt; public long LinuxBytes;
     public Emu Emulator; public long EmulatorBytes; public string EmulatorApp = ""; public bool Remote;
     public string Network = ""; public int Battery = -1; public bool Charging;
@@ -186,6 +188,52 @@ static class T3Data
             if (ok) { s.Chats = list; s.Helpers = helpers; s.ChatsKnown = true; }
         }
         if (db != IntPtr.Zero) sqlite3_close(db);
+    }
+}
+
+// ---------------------------------------------------------------- weekly limits of the AI accounts in T3 Code (read only)
+
+// T3 Code asks every account that is turned on for its limits and keeps the answers in one file per account. So no logins are needed here.
+static class Limits
+{
+    class Seen { public DateTime Written; public Limit Limit; }
+    static Dictionary<string, Seen> seen = new Dictionary<string, Seen>();
+
+    public static List<Limit> Read(string dir)
+    {
+        var now = new Dictionary<string, Seen>(); if (!Directory.Exists(dir)) return new List<Limit>();
+        foreach (string f in Directory.GetFiles(dir, "*.json"))
+        {
+            Seen old; seen.TryGetValue(f, out old); DateTime at = File.GetLastWriteTimeUtc(f);
+            if (old != null && old.Written == at) { now[f] = old; continue; }
+            // A file that is just being written is read again the next time.
+            try { now[f] = new Seen { Written = at, Limit = Parse(Text(f)) }; } catch (Exception) { if (old != null) now[f] = old; }
+        }
+        seen = now;
+        // An account that was removed from T3 Code can leave its file behind.
+        return now.Values.Select(x => x.Limit).Where(l => l != null && (DateTime.UtcNow - l.Checked).TotalDays < 7).OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+    static string Text(string f) { using (var s = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) using (var r = new StreamReader(s)) return r.ReadToEnd(); }
+
+    static object Get(object o, string key) { var d = o as Dictionary<string, object>; object v; return d != null && d.TryGetValue(key, out v) ? v : null; }
+    static string Str(object o, string key) { return Get(o, key) as string ?? ""; }
+    static DateTime Time(object o, string key)
+    {
+        DateTime t; DateTime.TryParse(Str(o, key), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out t); return t;
+    }
+    static double Used(object w) { return Math.Max(0, Math.Min(100, Convert.ToDouble(Get(w, "usedPercent"), System.Globalization.CultureInfo.InvariantCulture))); }
+
+    // Null when the account is turned off or has no weekly or monthly limit.
+    public static Limit Parse(string json)
+    {
+        object o = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(json), u = Get(o, "usageLimits");
+        var all = Get(u, "windows") as object[]; if (all == null || !true.Equals(Get(o, "enabled"))) return null;
+        var l = all.Where(w => Str(w, "kind") == "weekly" && Get(w, "usedPercent") != null).ToList(); bool monthly = l.Count == 0;
+        if (monthly) l = all.Where(w => Str(w, "kind") == "monthly" && Get(w, "usedPercent") != null).ToList(); if (l.Count == 0) return null;
+        object main = l.FirstOrDefault(w => Str(w, "label") == (monthly ? "Monthly" : "Weekly")) ?? l[0], more = l.Where(w => w != main).OrderByDescending(Used).FirstOrDefault();
+        string name = Str(o, "displayName"); var r = new Limit { Name = name != "" ? name : Str(o, "driver"), Used = Used(main), Resets = Time(main, "resetsAt"), Checked = Time(u, "checkedAt"), Monthly = monthly };
+        if (more != null && Used(more) > 0) { r.Extra = Regex.Replace(Str(more, "label"), " (weekly|monthly)$", ""); r.ExtraUsed = Used(more); }
+        return r;
     }
 }
 

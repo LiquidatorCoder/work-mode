@@ -16,6 +16,7 @@ static class Config
     static volatile List<string> hidden = new List<string>();
     public static bool Shown(string panel) { return !hidden.Contains(panel); }
     public static bool HasChats { get { return FoundChats && Shown("chats"); } }
+    public static bool HasLimits { get { return FoundChats && Shown("limits"); } }
     public static bool HasLinux { get { return FoundLinux && Shown("linux"); } }
     public static bool HasEmulator { get { return FoundEmulator && Shown("emulator"); } }
     public static bool HasGaming { get { return FoundGaming && Shown("gaming"); } }
@@ -26,7 +27,7 @@ static class Config
     public static List<string[]> Panels()
     {
         var l = new List<string[]> { new[] { "meters", "CPU, memory and disk" }, new[] { "memory", "Apps using the most memory" }, new[] { "windows", "Open windows" } };
-        if (FoundChats) l.Add(new[] { "chats", "T3 Code chats" }); if (FoundLinux) l.Add(new[] { "linux", "Linux" });
+        if (FoundChats) { l.Add(new[] { "chats", "T3 Code chats" }); l.Add(new[] { "limits", "Weekly usage of AI accounts" }); } if (FoundLinux) l.Add(new[] { "linux", "Linux" });
         if (FoundEmulator) l.Add(new[] { "emulator", "Android emulator" }); if (FoundGaming) l.Add(new[] { "gaming", "Gaming mode" });
         return l;
     }

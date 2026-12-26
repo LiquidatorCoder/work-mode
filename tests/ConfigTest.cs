@@ -38,6 +38,15 @@ static class ConfigTest
         var ci = new Snap(); Linux.Parse("job\t60\tme/app\tTest \\\"a\\\" \\u00e9\tRun tests\njob\t300\tme/api\tBuild\t\njob\t1\t\t\t\nother\t0\n", ci);
         Is("CI jobs, oldest first", string.Join("|", ci.Jobs.ConvertAll(j => j.Repo + ":" + j.Name + ":" + j.Step)), "api:Build:|app:Test \"a\" \u00e9:Run tests|:Starting:"); Is("CI job count", ci.CiJobs, 3);
         Linux.Parse("job\t60\tme/app", ci); Is("a cut-off answer is ignored", ci.Jobs.Count, 3); Linux.Parse("other\t2\n", ci); Is("no runner, but other CI work", ci.Jobs.Count + "/" + ci.CiJobs, "0/2");
+        // weekly limits
+        Func<string, string, string> acc = (on, w) => "{\"displayName\":\"Claude\",\"driver\":\"claudeAgent\",\"enabled\":" + on + ",\"usageLimits\":{\"checkedAt\":\"" + DateTime.UtcNow.ToString("o") + "\",\"windows\":[" + w + "]}}";
+        Func<string, string, string, string> win_ = (kind, label, used) => "{\"kind\":\"" + kind + "\",\"label\":\"" + label + "\",\"usedPercent\":" + used + ",\"resetsAt\":\"2026-12-29T00:00:00.000Z\"}";
+        Limit li = Limits.Parse(acc("true", win_("session", "Session", "90") + "," + win_("weekly", "Other weekly", "5") + "," + win_("weekly", "Weekly", "52.5")));
+        Is("weekly limit", li.Name + "/" + li.Used.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/" + li.Extra + "/" + li.ExtraUsed + "/" + li.Resets.ToString("yyyy-MM-dd HH") + li.Resets.Kind, "Claude/52.5/Other/5/2026-12-29 00Utc");
+        Is("an account with only a monthly limit", Limits.Parse(acc("true", win_("monthly", "Monthly", "7"))).Monthly, true);
+        Is("an account that is off", Limits.Parse(acc("false", win_("weekly", "Weekly", "5"))), null); Is("only a session limit", Limits.Parse(acc("true", win_("session", "Session", "5"))), null); Is("no limits known", Limits.Parse("{\"enabled\":true}"), null);
+        Directory.CreateDirectory(dir + "caches"); File.WriteAllText(dir + "caches\\a.json", acc("true", win_("weekly", "Weekly", "5"))); File.WriteAllText(dir + "caches\\b.json", "{\"enab"); File.WriteAllText(dir + "caches\\c.json", "[1]");
+        Is("damaged files are skipped", Limits.Read(dir + "caches").Count, 1); Is("no folder: no limits", Limits.Read(dir + "none").Count, 0);
         // colors
         set(""); Is("default background", Look.Hex(Look.Now.Bg), "#0D0F12"); Is("default accent", Look.Hex(Look.Now.Accent), "#00CC6A");
         set("theme = Paper\r\naccent=blue\r\nbackground=#FFFFFF\r\ntext=nope"); Is("theme", Config.Theme, "paper"); Is("accent", Look.Now.AccentId, "blue"); Is("own background", Look.Hex(Look.Now.Bg), "#FFFFFF"); Is("bad color ignored", Config.TextColor, "");

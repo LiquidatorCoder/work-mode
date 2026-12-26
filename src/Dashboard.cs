@@ -426,6 +426,7 @@ class Dashboard : Form
             {
                 if (n % 2 == 0) Try(() => { x.Windows = OpenWindows.List(); });
                 if (n % 4 == 0 && Config.FoundChats) Try(() => T3Data.Read(x));
+                if (n % 4 == 0) { if (Config.HasLimits) Try(() => { x.Limits = Limits.Read(LimitsDir); }); else x.Limits = new List<Limit>(); }
                 if (n % 5 == 0) { Try(() => Sound.Read(x)); Try(() => Device(x)); }
                 if (!Config.HasEmulator) { badSince = DateTime.MinValue; if (phoneAsk == null) Adb.Forget(); Phone(null); }
                 else if (x.EmulatorBytes > 0 && phoneAsk == null && n % (Away ? 30 : 3) == 1) phoneAsk = Task.Run(() =>
@@ -460,6 +461,7 @@ class Dashboard : Form
             Thread.Sleep((front ? 1000 : 2000) * (OnBattery ? 2 : 1)); // looking less often saves battery
         }
     }
+    static string LimitsDir { get { return Path.Combine(Path.GetDirectoryName(Config.T3Data.TrimEnd('\\')), "caches"); } }
     static void Try(Action a) { try { a(); } catch (Exception e) { Note.Write(e.GetType().Name + ": " + e.Message); } }
     static object Copy(Snap s) { return typeof(Snap).GetMethod("MemberwiseClone", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(s, null); }
     static void Push(Queue<double> q, double v) { q.Enqueue(v); while (q.Count > 90) q.Dequeue(); }
@@ -668,12 +670,16 @@ class Dashboard : Form
         }
 
         // The panels below share the room of those that are turned off.
-        float top = meters ? 448 : 196, h = H - top - 168; bool two = Config.HasChats || snap.Jobs.Count > 0 ? mem || wins : mem && wins;
+        // The weekly limits go on top of the right column, or side by side above both columns when that one is full.
+        int lim = Config.HasLimits ? Math.Min(6, snap.Limits.Count) : 0; bool strip = lim > 0 && (!Config.HasChats || mem && wins), list = lim > 0 && !strip;
+        float top = meters ? 448 : 196; if (strip) { top -= meters ? 26 : 0; LimitsStrip(M, top, left - M, lim); top += 114; } ciTight = strip;
+        float h = H - top - 168; bool two = Config.HasChats || snap.Jobs.Count > 0 ? mem || wins || list : mem && wins;
         float split = M + (left - M) * (Config.HasChats ? 0.58f : 0.5f), w1 = two ? split - M - 32 : left - M, x2 = split + 32, w2 = left - split - 32;
         if (Config.HasChats)
         {
             ChatsPart(M, top, w1, h);
-            float used = mem ? MemoryPart(x2, top, w2, !wins ? Math.Min(10, (int)((h - 52) / 40)) : meters ? 3 : 6) + 24 : 0;
+            float used = list ? LimitsPart(x2, top, w2, lim) + 24 : 0;
+            if (mem) used += MemoryPart(x2, top + used, w2, !wins ? Math.Min(10, (int)((h - used - 52) / 40)) : meters ? 3 : 6) + 24;
             if (wins) WindowsPart(x2, top + used, w2, h - used, 40);
         }
         else
@@ -776,7 +782,7 @@ class Dashboard : Form
             T((run > 0 ? run + " running" : "") + (run > 0 && rest > 0 ? ", " : "") + (rest > 0 ? rest + " waiting" : ""), F(Body, 18), Dim, hx, y + 9);
             if (snap.Helpers > 0) TR("+ " + Count(snap.Helpers, "helper agent"), F(Body, 18), Dim, x + w, y + 9);
         }
-        // CI jobs share this space. They get at least 3 rows, and the chats move closer together when they would not fit.
+        // CI jobs share this space. They get at least 3 rows, or 1 when the weekly limits are above, and the chats move closer together when they would not fit.
         float room = h - 50 - 116; int jobs = CiRows(room - Math.Min(n, 3) * 54); room -= CiHeight(jobs);
         bool close = jobs > 0 && n * 54 > room; float cy = y + 50, row = close ? 38 : 54; int fit = Math.Max(1, (int)(room / row));
         if (n == 0) T(!snap.T3Up ? "It normally starts by itself within a few minutes." : snap.ChatsKnown ? "Chats you start from any device show up here." : "This can happen after a T3 Code update.", F(Body, 18), Dim, x, cy);
@@ -807,20 +813,22 @@ class Dashboard : Form
     }
 
     // What the CI runners inside Linux are doing. Left out while no job runs.
-    int CiRows(float room) { return Math.Min(snap.Jobs.Count, Math.Max(3, (int)((room - CiHead) / CiRow))); }
+    bool ciTight; // little room: one row is enough, and the button for the next ones goes beside the heading
+    int CiRows(float room) { return Math.Min(snap.Jobs.Count, Math.Max(ciTight ? 1 : 3, (int)((room - CiHead) / CiRow))); }
     const float CiHead = 58, CiRow = 38;
     static float CiHeight(int rows) { return rows == 0 ? 0 : CiHead + rows * CiRow; }
     void CiPart(float x, float y, float w, int rows)
     {
         int n = snap.Jobs.Count; if (rows == 0) return;
         T(Count(n, "CI job"), F(Big, 28), Ink, x, y + 10);
-        int shown = n > rows ? rows - 1 : n; if (ciPage * shown >= n) ciPage = 0; int from = ciPage * shown, to = Math.Min(n, from + shown); float cy = y + CiHead;
+        int shown = n > rows ? ciTight ? rows : rows - 1 : n; if (ciPage * shown >= n) ciPage = 0; int from = ciPage * shown, to = Math.Min(n, from + shown); float cy = y + CiHead;
         for (int i = from; i < to; i++, cy += CiRow)
         {
             Job j = snap.Jobs[i]; Rule(x, cy, w); Dot(Good, x + 2, cy + 14);
             Row(j.Name, j.Repo + (j.Repo != "" && j.Step != "" ? ", " : "") + j.Step, (DateTime.UtcNow - j.Since).TotalMinutes < 1 ? "under 1 min" : Ago(j.Since), Dim, x, cy, w);
         }
-        if (n > shown) { cy = y + CiHead + shown * CiRow; Rule(x, cy, w); T(More(n, from, to), F(Body, 17), hover == "ci" ? Ink : Dim, x + 28, cy + 7); Tap("ci", x, cy + 2, w, 34, () => { ciPage++; Invalidate(); }); }
+        if (n > shown && ciTight) { string t = More(n, from, to); float tw = Width_(t, F(Body, 17)); TR(t, F(Body, 17), hover == "ci" ? Ink : Dim, x + w, y + 20); Tap("ci", x + w - tw - 8, y + 14, tw + 16, 34, () => { ciPage++; Invalidate(); }); }
+        else if (n > shown) { cy = y + CiHead + shown * CiRow; Rule(x, cy, w); T(More(n, from, to), F(Body, 17), hover == "ci" ? Ink : Dim, x + 28, cy + 7); Tap("ci", x, cy + 2, w, 34, () => { ciPage++; Invalidate(); }); }
     }
 
     // With a CI user, Linux is expected to run all the time. Without one it is fine when it is off.
@@ -829,7 +837,7 @@ class Dashboard : Form
         bool ci = Config.CiUser != "";
         Tool(ci ? "Linux (CI)" : "Linux", !snap.Linux ? ci ? "Stopped" : "Off" : snap.CiJobs > 0 && snap.Jobs.Count == 0 ? "Job running" : (ci && snap.Jobs.Count == 0 ? "Ready, " : "Running, ") + Gb(snap.LinuxBytes), snap.Linux ? Good : ci ? Red : Dim, x, y, w);
     }
-    static string More(int n, int from, int to) { return (from + 1) + "\u2013" + to + " of " + n + ". Show " + (to >= n ? "the first ones" : "the next ones"); }
+    static string More(int n, int from, int to) { return (from + 1) + (to > from + 1 ? "\u2013" + to : "") + " of " + n + ". Show " + (to >= n ? "the first ones" : "the next ones"); }
     void Tool(string name, string state, Color c, float x, float y, float w) { Dot(c, x + 2, y + 8); T(name, F(BodyBold, 18), Ink, x + 24, y, w - 30); T(state, F(Body, 17), Dim, x + 24, y + 26, w - 30); }
 
     // Returns its height.
@@ -844,6 +852,44 @@ class Dashboard : Form
             Fill(Line, x, cy + 27, w, 3, 1.5f); Fill(Dim, x, cy + 27, Math.Max(3, w * a.Bytes / max), 3, 1.5f); cy += 40;
         }
         return 52 + rows * 40;
+    }
+
+    // ---- how much of the week each AI account has used
+    static Color LimitColor(double used, Color fine) { return used >= 90 ? Red : used >= 75 ? Amber : fine; }
+    static bool Over(Limit l) { return l.Resets != DateTime.MinValue && l.Resets < DateTime.UtcNow; } // a new week began and T3 Code has not asked again yet
+    static string Percent(double used) { return (used > 0 && used < 1 ? "<1" : Math.Floor(used).ToString()) + "%"; }
+    static string LimitReset(Limit l)
+    {
+        if (Over(l)) return "Reset since last check"; string t = l.Monthly ? "Monthly, " : ""; if (l.Resets == DateTime.MinValue) return l.Monthly ? "Monthly" : "";
+        DateTime at = l.Resets.ToLocalTime(); return t + (t == "" ? "Resets " : "resets ") + (at.Date == DateTime.Today ? "today " + at.ToString("HH:mm") : (at.Date - DateTime.Today).TotalDays < 7 ? at.ToString("ddd HH:mm") : at.ToString("d MMM"));
+    }
+    static string LimitExtra(Limit l) { return l.Extra == "" || Over(l) ? "" : l.Extra + " limit " + Percent(l.ExtraUsed); }
+    void LimitBar(Limit l, float x, float y, float w, float h)
+    {
+        Fill(Line, x, y, w, h, h / 2); if (!Over(l) && l.Used > 0) Fill(LimitColor(l.Used, Accent), x, y, Math.Max(h, w * (float)l.Used / 100), h, h / 2);
+    }
+    // Returns its height.
+    float LimitsPart(float x, float y, float w, int rows)
+    {
+        T("Weekly usage", F(Big, 28), Ink, x, y); float cy = y + 52;
+        foreach (Limit l in snap.Limits.Take(rows))
+        {
+            string reset = LimitReset(l), extra = LimitExtra(l); float rx = x + w - 60, rw = Width_(reset, F(Body, 16)), ew = extra == "" ? 0 : Width_(extra, F(Body, 16)) + 14, nw = Math.Min(Width_(l.Name, F(Body, 18)) + 2, w - 60 - rw - ew - 20);
+            TR(Over(l) ? "\u2013" : Percent(l.Used), F(BodyBold, 18), Over(l) ? Dim : LimitColor(l.Used, Ink), x + w, cy); TR(reset, F(Body, 16), Dim, rx, cy + 2);
+            T(l.Name, F(Body, 18), Ink, x, cy, nw); if (extra != "") T(extra, F(Body, 16), LimitColor(l.ExtraUsed, Dim), x + nw + 12, cy + 2); LimitBar(l, x, cy + 27, w, 3); cy += 40;
+        }
+        return 52 + rows * 40;
+    }
+    void LimitsStrip(float x, float y, float w, int n)
+    {
+        T("Weekly usage", F(BodyBold, 18), Dim, x, y); y += 30; float gap = 32, cw = (w - (Math.Max(3, n) - 1) * gap) / Math.Max(3, n);
+        foreach (Limit l in snap.Limits.Take(n))
+        {
+            string p = Over(l) ? "\u2013" : Percent(l.Used), reset = LimitReset(l), extra = LimitExtra(l); float ew = extra == "" ? 0 : Width_(extra, F(Body, 15));
+            if (ew + 12 + Width_(reset, F(Body, 15)) > cw && reset.StartsWith("Resets ")) reset = reset.Substring(7);
+            TR(p, F(BodyBold, 18), Over(l) ? Dim : LimitColor(l.Used, Ink), x + cw, y); T(l.Name, F(Body, 18), Ink, x, y, cw - Width_(p, F(BodyBold, 18)) - 12);
+            LimitBar(l, x, y + 28, cw, 4); T(reset, F(Body, 15), Dim, x, y + 37, cw - ew - (ew > 0 ? 12 : 0)); if (ew > 0) TR(extra, F(Body, 15), LimitColor(l.ExtraUsed, Dim), x + cw, y + 37); x += cw + gap;
+        }
     }
 
     void WindowsPart(float x, float y, float w, float h, float row)
@@ -951,7 +997,8 @@ class Dashboard : Form
         Tap("no", bx - nw - 16, by, nw, 48, () => { ask = null; focus = ""; hover = ""; Invalidate(); });
     }
 
-    void Switch_(bool on, float x, float y) { Fill(on ? Accent : Line, x, y, 60, 32, 16); if (!on && tuning) Outline(Dim, x, y, 60, 32, 16, 1); Fill(on ? Look.Now.Knob : Dim, x + (on ? 32 : 4), y + 4, 24, 24, 12); }
+    void Switch_(bool on, float x, float y) { Fill(on ? Accent : Line, x, y, 60, 32, 16); Fill(on ? Look.Now.Knob : Dim, x + (on ? 32 : 4), y + 4, 24, 24, 12); }
+    void SmallSwitch(bool on, float x, float y) { Fill(on ? Accent : Line, x, y, 48, 24, 12); if (!on) Outline(Dim, x, y, 48, 24, 12, 1); Fill(on ? Look.Now.Knob : Dim, x + (on ? 27 : 3), y + 3, 18, 18, 9); }
     void Outline(Color c, float x, float y, float w, float h, float r, float thick) { using (var p = new Pen(c, thick * k)) using (var q = Round(x * k, y * k, w * k, h * k, r * k)) g.DrawPath(p, q); }
 
     // ---------------------------------------------------------------- customise: panels and colors, over the right side so the rest shows each change at once
@@ -993,14 +1040,14 @@ class Dashboard : Form
         foreach (string[] v in Config.Panels())
         {
             string part = v[0], id = "p" + part; bool on = Config.Shown(part);
-            if (hover == id) Fill(Button_, m - 12, y, iw + 24, 44, 8);
-            T(v[1], F(Body, 19), Ink, m, y + 9, iw - 80); Switch_(on, m + iw - 60, y + 6);
-            Tap(id, m - 12, y, iw + 24, 44, () => Keep("hide", Config.Show(part, !on))); y += 44;
+            if (hover == id) Fill(Button_, m - 12, y, iw + 24, 38, 8);
+            T(v[1], F(Body, 19), Ink, m, y + 6, iw - 80); SmallSwitch(on, m + iw - 48, y + 7);
+            Tap(id, m - 12, y, iw + 24, 38, () => Keep("hide", Config.Show(part, !on))); y += 38;
         }
         if (Config.FoundGaming)
         {
-            if (hover == "psave") Fill(Button_, m - 12, y, iw + 24, 44, 8);
-            T("Save battery in Work mode", F(Body, 19), Ink, m, y + 9, iw - 80); Switch_(Config.SavePower, m + iw - 60, y + 6); Tap("psave", m - 12, y, iw + 24, 44, ToggleSaving); y += 44;
+            if (hover == "psave") Fill(Button_, m - 12, y, iw + 24, 38, 8);
+            T("Save battery in Work mode", F(Body, 19), Ink, m, y + 6, iw - 80); SmallSwitch(Config.SavePower, m + iw - 48, y + 7); Tap("psave", m - 12, y, iw + 24, 38, ToggleSaving); y += 38;
         }
 
         y += 24; T("Theme", F(BodyBold, 18), Dim, m, y); y += 36;
@@ -1078,6 +1125,10 @@ class Dashboard : Form
         s.Linux = Config.HasLinux; s.LinuxBytes = 750L << 20;
         if (all || scene == "demo-ci") foreach (string t in new[] { "Checks|shop-app|Run unit tests|7", "Build (android, release)|shop-app|Run ./gradlew assembleRelease --stacktrace|4", "review|shop-api|Run actions/checkout@v4|0" }) { string[] v = t.Split('|'); s.Jobs.Add(new Job { Name = v[0], Repo = v[1], Step = v[2], Since = DateTime.UtcNow.AddMinutes(-int.Parse(v[3])) }); }
         if (scene == "demo-ci") { Config.CiUser = "runner"; Config.FoundChats = false; }
+        if (Config.HasLimits) foreach (string t in new[] { "Antigravity|64|2|", "Claude (Personal)|38|75|", "Claude (Work)|81|28|Fable", "Codex|12|140|", "Grok|7|100|" })
+        {
+            string[] v = t.Split('|'); s.Limits.Add(new Limit { Name = v[0], Used = int.Parse(v[1]), Resets = DateTime.UtcNow.AddHours(int.Parse(v[2])), Checked = DateTime.UtcNow, Extra = v[3], ExtraUsed = v[3] == "" ? 0 : 22 });
+        }
         if (!Config.HasChats) return;
         s.T3Up = s.ChatsKnown = s.Tunnel = true;
         s.Chats.Add(new Chat { Title = "Add dark mode to settings", Project = "shop-app", State = "running", Since = DateTime.UtcNow.AddMinutes(-12), NeedsYou = true });
@@ -1093,7 +1144,7 @@ class Dashboard : Form
             var rn = new Random(4); double c = 23; for (int i = 0; i < 90; i++) { c = Math.Max(6, Math.Min(70, c + rn.Next(-7, 8))); Push(e.cpu, c); Push(e.ram, 54 + i * 0.03); Push(e.disk, rn.Next(10) > 7 ? rn.Next(5, 40) : 2); }
             if (e.welcome) e.focus = "start"; Save(e, file, w, h); return;
         }
-        var d = new Dashboard(); var s = new Snap(); var m = new Meter(); m.Processes(); Thread.Sleep(900); m.Totals(s); s.Apps = m.Processes(); T3Data.Read(s); Sound.Read(s); Device(s); s.Windows = OpenWindows.List();
+        var d = new Dashboard(); var s = new Snap(); var m = new Meter(); m.Processes(); Thread.Sleep(900); m.Totals(s); s.Apps = m.Processes(); T3Data.Read(s); if (Config.HasLimits) s.Limits = Limits.Read(LimitsDir); Sound.Read(s); Device(s); s.Windows = OpenWindows.List();
         if (scene == "off") s.Apps.RemoveAll(a => a.Name.StartsWith("qemu"));
         foreach (AppUse a in s.Apps) { if (a.Name == "qemu-system-x86_64-headless") s.EmulatorBytes = a.Bytes; if (a.Name == "vmmemWSL") { s.Linux = true; s.LinuxBytes = a.Bytes; } }
         try { if (scene != "off") { d.phone = Adb.Screen(); s.Emulator = Emu.Ready; s.EmulatorApp = Adb.AppName(Adb.Shell("dumpsys window displays | grep -m1 mCurrentFocus")); } } catch (Exception) { s.Emulator = Emu.Starting; }
