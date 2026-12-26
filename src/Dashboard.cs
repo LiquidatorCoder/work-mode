@@ -867,8 +867,8 @@ class Dashboard : Form
     // Between the date and the network: a ring for each account, with the logo of its provider inside.
     void LimitsPart(float x, float w)
     {
-        Font head = F(BodyBold, 20); float tw = Width_("Weekly", head) + 28, right = x + w; int n = Math.Min(snap.Limits.Count, Math.Min(6, (int)((w - tw) / 72))); if (n <= 0) return;
-        T("Weekly", head, Dim, x, 72); T("usage", F(Body, 20), Dim, x, 100); x += tw; float cell = Math.Min(116, (right - x) / n);
+        int n = Math.Min(snap.Limits.Count, Math.Min(6, (int)(w / 72))); if (n <= 0) return;
+        float cell = Math.Min(116, w / n);
         foreach (Limit l in LimitOrder(n)) { LimitRing(l, x, cell); x += cell; }
     }
     void LimitRing(Limit l, float x, float w)
