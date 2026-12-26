@@ -461,7 +461,7 @@ class Dashboard : Form
             Thread.Sleep((front ? 1000 : 2000) * (OnBattery ? 2 : 1)); // looking less often saves battery
         }
     }
-    static string LimitsDir { get { return Path.Combine(Path.GetDirectoryName(Config.T3Data.TrimEnd('\\')), "caches"); } }
+    static string LimitsDir { get { return Path.Combine(Path.GetDirectoryName(Config.T3Data.TrimEnd('\\', '/')), "caches"); } }
     static void Try(Action a) { try { a(); } catch (Exception e) { Note.Write(e.GetType().Name + ": " + e.Message); } }
     static object Copy(Snap s) { return typeof(Snap).GetMethod("MemberwiseClone", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(s, null); }
     static void Push(Queue<double> q, double v) { q.Enqueue(v); while (q.Count > 90) q.Dequeue(); }
@@ -855,19 +855,23 @@ class Dashboard : Form
     static bool Over(Limit l) { return l.Resets != DateTime.MinValue && l.Resets < DateTime.UtcNow; } // a new week began and T3 Code has not asked again yet
     static string Percent(double used) { return (used > 0 && used < 1 ? "<1" : Math.Floor(used).ToString()) + "%"; }
     // The account with the most left comes first. One without a number yet goes before those that are running out.
-    List<Limit> LimitOrder(int n) { return snap.Limits.OrderBy(l => Over(l) ? 74.5 : l.Used).ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase).Take(n).ToList(); }
+    // When not all of them fit, those that are running out stay.
+    List<Limit> LimitOrder(int n) { return snap.Limits.OrderBy(l => Over(l) ? 74.5 : l.Used).ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase).Skip(Math.Max(0, snap.Limits.Count - n)).ToList(); }
+    // T3 Code asks again every few minutes. After hours without an answer the number may be wrong.
+    static bool Old(Limit l) { return (DateTime.UtcNow - l.Checked).TotalHours >= 6; }
     static string LimitReset(Limit l)
     {
-        if (Over(l)) return "not read yet"; if (l.Resets == DateTime.MinValue) return l.Monthly ? "monthly" : "";
+        if (Over(l)) return "not read yet"; if (Old(l)) { double h = (DateTime.UtcNow - l.Checked).TotalHours; return h < 48 ? (int)h + " h old" : (int)(h / 24) + " d old"; }
+        if (l.Resets == DateTime.MinValue) return l.Monthly ? "monthly" : "";
         double min = (l.Resets - DateTime.UtcNow).TotalMinutes; if (min < 60) return "in " + Math.Max(1, (int)min) + " min";
         DateTime at = l.Resets.ToLocalTime(); double days = (at.Date - DateTime.Today).TotalDays; return days == 0 ? "today " + at.ToString("HH:mm") : days < 7 ? at.ToString("ddd HH:mm") : at.ToString("d MMM");
     }
     // Another weekly limit of the same account, only when it is running out.
-    static string LimitExtra(Limit l) { return l.Extra == "" || Over(l) || l.ExtraUsed < 75 ? "" : l.Extra + " " + Percent(l.ExtraUsed); }
+    static string LimitExtra(Limit l) { return l.Extra == "" || Over(l) || l.ExtraUsed < 75 ? "" : Percent(l.ExtraUsed) + " " + l.Extra; } // the number first, because a long name is cut off
     // Between the date and the network: a ring for each account, with the logo of its provider inside.
     void LimitsPart(float x, float w)
     {
-        int n = Math.Min(snap.Limits.Count, Math.Min(6, (int)(w / 72))); if (n <= 0) return;
+        int n = Math.Min(snap.Limits.Count, (int)(w / 72)); if (n <= 0) return;
         float cell = Math.Min(116, w / n);
         foreach (Limit l in LimitOrder(n)) { LimitRing(l, x, cell); x += cell; }
     }
@@ -878,13 +882,14 @@ class Dashboard : Form
         {
             var r = new RectangleF((rx + thick / 2) * k, (y + thick / 2) * k, (d - thick) * k, (d - thick) * k); using (var p = new Pen(Line, thick * k)) g.DrawEllipse(p, r);
             if (!over && l.Used > 0) using (var p = new Pen(LimitColor(l.Used, Accent), thick * k) { StartCap = full ? LineCap.Flat : LineCap.Round, EndCap = full ? LineCap.Flat : LineCap.Round }) g.DrawArc(p, r, -90, Math.Max(1, 3.6f * (float)l.Used));
-            GraphicsPath logo = Logo.Of(l.Driver); const float size = 24;
+            GraphicsPath logo = Logo.Of(l.Driver == "cursor" && l.Name.IndexOf("grok", StringComparison.OrdinalIgnoreCase) >= 0 ? "grok" : l.Driver); const float size = 24;
             if (logo != null) using (var q = (GraphicsPath)logo.Clone()) using (var m = new Matrix(size / Logo.Size * k, 0, 0, size / Logo.Size * k, (mid - size / 2) * k, (y + (d - size) / 2) * k)) using (var b = new SolidBrush(ink)) { q.Transform(m); g.FillPath(b, q); }
             else Middle(l.Name.Substring(0, Math.Min(1, l.Name.Length)), F(BodyBold, 20), ink, mid, y + 14, d);
         }
-        string extra = LimitExtra(l); Font small = F(Body, 14);
-        Middle(LimitShort(l), F(Body, 15), ink, mid, y + 60, w - 8); Middle(over ? "Reset" : Percent(l.Used), F(BodyBold, 18), over ? Ink : LimitColor(l.Used, Ink), mid, y + 79, w);
-        Middle(LimitReset(l), small, l.Used >= 75 && !over ? Ink : Dim, mid, y + 104, w); if (extra != "") Middle(extra, small, LimitColor(l.ExtraUsed, Dim), mid, y + 122, w - 4);
+        string extra = LimitExtra(l), when = LimitReset(l); float least = 11 / k, sp = Math.Max(14, least); Font small = F(Body, sp); // still readable on a small screen
+        if (when.StartsWith("today ") && Width_(when, small) > w - 4) when = when.Substring(6); bool old = Old(l) && !over;
+        Middle(LimitShort(l), F(Body, Math.Max(15, least)), ink, mid, y + 60, w - 8); Middle(over ? l.Monthly ? "New month" : "New week" : Percent(l.Used), F(BodyBold, over ? 16 : 18), over ? Ink : old ? Dim : LimitColor(l.Used, Ink), mid, y + 79, w);
+        Middle(when, small, l.Used >= 75 && !over && !old ? Ink : Dim, mid, y + 104, w - 4); if (extra != "") Middle(extra, small, LimitColor(l.ExtraUsed, Dim), mid, y + 104 + sp + 4, w - 4);
     }
     // The logo tells the provider, so two accounts of the same one only need what sets them apart: "Claude (Work)" becomes "Work".
     string LimitShort(Limit l)
