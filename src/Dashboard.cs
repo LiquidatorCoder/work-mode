@@ -426,6 +426,7 @@ class Dashboard : Form
             {
                 if (n % 2 == 0) Try(() => { x.Windows = OpenWindows.List(); });
                 if (n % 4 == 0 && Config.FoundChats) Try(() => T3Data.Read(x));
+                if (n % 4 == 0) { if (Config.HasLimits) Try(() => { x.Limits = Limits.Read(LimitsDir); }); else x.Limits = new List<Limit>(); }
                 if (n % 5 == 0) { Try(() => Sound.Read(x)); Try(() => Device(x)); }
                 if (!Config.HasEmulator) { badSince = DateTime.MinValue; if (phoneAsk == null) Adb.Forget(); Phone(null); }
                 else if (x.EmulatorBytes > 0 && phoneAsk == null && n % (Away ? 30 : 3) == 1) phoneAsk = Task.Run(() =>
@@ -460,6 +461,7 @@ class Dashboard : Form
             Thread.Sleep((front ? 1000 : 2000) * (OnBattery ? 2 : 1)); // looking less often saves battery
         }
     }
+    static string LimitsDir { get { return Path.Combine(Path.GetDirectoryName(Config.T3Data.TrimEnd('\\', '/')), "caches"); } }
     static void Try(Action a) { try { a(); } catch (Exception e) { Note.Write(e.GetType().Name + ": " + e.Message); } }
     static object Copy(Snap s) { return typeof(Snap).GetMethod("MemberwiseClone", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(s, null); }
     static void Push(Queue<double> q, double v) { q.Enqueue(v); while (q.Count > 90) q.Dequeue(); }
@@ -743,8 +745,10 @@ class Dashboard : Form
         {
             Color c = snap.Network == "Offline" ? Red : Ink; float a = Width_(snap.Network, F(BodyBold, 18)); TR(snap.Network, F(BodyBold, 18), c, rx, 84);
             T(snap.Network == "Wired" ? "\uE839" : "\uE701", F(Icons, 20), Dim, rx - a - 32, 86);
-            Tap("net", rx - a - 40, 76, a + 48, 42, () => Settings_("ms-settings:network"));
+            Tap("net", rx - a - 40, 76, a + 48, 42, () => Settings_("ms-settings:network")); rx -= a + 32 + 36;
         }
+        float from = x + Width_("00:00", F(Big, 72)) + 24 + Math.Max(Width_(DateTime.Now.ToString("dddd"), F(BodyBold, 20)), Width_(DateTime.Now.ToString("d MMMM"), F(Body, 20))) + 56;
+        if (Config.HasLimits) LimitsPart(from, rx - 12 - from);
     }
 
     void Gauge(string name, double pct, string big, string sub, Queue<double> past, float x, float y, float w)
@@ -845,6 +849,60 @@ class Dashboard : Form
         }
         return 52 + rows * 40;
     }
+
+    // ---- how much of the week each AI account has used
+    static Color LimitColor(double used, Color fine) { return used >= 90 ? Red : used >= 75 ? Amber : fine; }
+    static bool Over(Limit l) { return l.Resets != DateTime.MinValue && l.Resets < DateTime.UtcNow; } // a new week began and T3 Code has not asked again yet
+    static string Percent(double used) { return (used > 0 && used < 1 ? "<1" : Math.Floor(used).ToString()) + "%"; }
+    static readonly string[] Providers = { "claudeAgent", "codex", "antigravity", "grok", "cursor" }; // cursor is Grok Build in T3 Code
+    // Always in the same place: by provider, then by name. When not all of them fit, those with the most left are dropped.
+    List<Limit> LimitOrder(int n)
+    {
+        return snap.Limits.OrderByDescending(l => Over(l) ? 0 : l.Used).Take(n).OrderBy(l => { int at = Array.IndexOf(Providers, l.Driver); return at < 0 ? Providers.Length : at; }).ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+    // T3 Code asks again every few minutes. After hours without an answer the number may be wrong.
+    static bool Old(Limit l) { return (DateTime.UtcNow - l.Checked).TotalHours >= 6; }
+    static string LimitReset(Limit l)
+    {
+        if (Over(l)) return l.Monthly ? "new month" : "new week"; if (Old(l)) { double h = (DateTime.UtcNow - l.Checked).TotalHours; return h < 48 ? (int)h + " h old" : (int)(h / 24) + " d old"; }
+        if (l.Resets == DateTime.MinValue) return l.Monthly ? "monthly" : "";
+        double min = (l.Resets - DateTime.UtcNow).TotalMinutes; if (min < 60) return "in " + Math.Max(1, (int)min) + " min";
+        DateTime at = l.Resets.ToLocalTime(); double days = (at.Date - DateTime.Today).TotalDays; return days == 0 ? "today " + at.ToString("HH:mm") : days < 7 ? at.ToString("ddd HH:mm") : at.ToString("d MMM");
+    }
+    // Another weekly limit of the same account, only when it is running out.
+    static string LimitExtra(Limit l) { return l.Extra == "" || Over(l) || l.ExtraUsed < 75 ? "" : Percent(l.ExtraUsed) + " " + l.Extra; } // the number first, because a long name is cut off
+    // Between the date and the network: a ring for each account, with the logo of its provider inside.
+    void LimitsPart(float x, float w)
+    {
+        int n = Math.Min(snap.Limits.Count, (int)(w / 72)); if (n <= 0) return;
+        float cell = Math.Min(116, w / n);
+        foreach (Limit l in LimitOrder(n)) { LimitRing(l, x, cell); x += cell; }
+    }
+    // The logo and the number take turns, two seconds each.
+    void LimitRing(Limit l, float x, float w)
+    {
+        const float y = 38, d = 64, thick = 5; bool over = Over(l), old = Old(l) && !over, full = l.Used >= 100 && !over; float mid = x + w / 2, rx = mid - d / 2; Color ink = full ? Dim : Ink;
+        if (!Skip(rx, y, d, d))
+        {
+            var r = new RectangleF((rx + thick / 2) * k, (y + thick / 2) * k, (d - thick) * k, (d - thick) * k); using (var p = new Pen(Line, thick * k)) g.DrawEllipse(p, r);
+            if (!over && l.Used > 0) using (var p = new Pen(LimitColor(l.Used, Accent), thick * k) { StartCap = full ? LineCap.Flat : LineCap.Round, EndCap = full ? LineCap.Flat : LineCap.Round }) g.DrawArc(p, r, -90, Math.Max(1, 3.6f * (float)l.Used));
+            GraphicsPath logo = Logo.Of(l.Driver == "cursor" && l.Name.IndexOf("grok", StringComparison.OrdinalIgnoreCase) >= 0 ? "grok" : l.Driver); const float size = 24;
+            if (!over && ticks / 2 % 2 == 1) Middle(Percent(l.Used), F(BodyBold, 19), old ? Dim : LimitColor(l.Used, Ink), mid, y + d / 2 - 13, d);
+            else if (logo != null) using (var q = (GraphicsPath)logo.Clone()) using (var m = new Matrix(size / Logo.Size * k, 0, 0, size / Logo.Size * k, (mid - size / 2) * k, (y + (d - size) / 2) * k)) using (var b = new SolidBrush(ink)) { q.Transform(m); g.FillPath(b, q); }
+            else Middle(l.Name.Substring(0, Math.Min(1, l.Name.Length)), F(BodyBold, 22), ink, mid, y + d / 2 - 15, d);
+        }
+        string extra = LimitExtra(l), when = LimitReset(l); float least = 11 / k, sp = Math.Max(14, least); Font small = F(Body, sp); // still readable on a small screen
+        if (when.StartsWith("today ") && Width_(when, small) > w - 4) when = when.Substring(6);
+        Middle(LimitShort(l), F(Body, Math.Max(15, least)), ink, mid, y + 69, w - 8); Middle(when, small, l.Used >= 75 && !over && !old ? Ink : Dim, mid, y + 91, w - 4);
+        if (extra != "") Middle(extra, small, LimitColor(l.ExtraUsed, Dim), mid, y + 91 + sp + 4, w - 4);
+    }
+    // The logo tells the provider, so two accounts of the same one only need what sets them apart: "Claude (Work)" becomes "Work".
+    string LimitShort(Limit l)
+    {
+        int a = l.Name.IndexOf('('), b = l.Name.LastIndexOf(')'); if (a < 1 || b < a + 2) return l.Name;
+        return snap.Limits.Count(o => o.Driver == l.Driver) > 1 ? l.Name.Substring(a + 1, b - a - 1) : l.Name.Substring(0, a).Trim();
+    }
+    void Middle(string t, Font f, Color c, float mid, float y, float w) { float tw = Math.Min(w, Width_(t, f) + 1); T(t, f, c, mid - tw / 2, y, tw); }
 
     void WindowsPart(float x, float y, float w, float h, float row)
     {
@@ -951,7 +1009,8 @@ class Dashboard : Form
         Tap("no", bx - nw - 16, by, nw, 48, () => { ask = null; focus = ""; hover = ""; Invalidate(); });
     }
 
-    void Switch_(bool on, float x, float y) { Fill(on ? Accent : Line, x, y, 60, 32, 16); if (!on && tuning) Outline(Dim, x, y, 60, 32, 16, 1); Fill(on ? Look.Now.Knob : Dim, x + (on ? 32 : 4), y + 4, 24, 24, 12); }
+    void Switch_(bool on, float x, float y) { Fill(on ? Accent : Line, x, y, 60, 32, 16); Fill(on ? Look.Now.Knob : Dim, x + (on ? 32 : 4), y + 4, 24, 24, 12); }
+    void SmallSwitch(bool on, float x, float y) { Fill(on ? Accent : Line, x, y, 48, 24, 12); if (!on) Outline(Dim, x, y, 48, 24, 12, 1); Fill(on ? Look.Now.Knob : Dim, x + (on ? 27 : 3), y + 3, 18, 18, 9); }
     void Outline(Color c, float x, float y, float w, float h, float r, float thick) { using (var p = new Pen(c, thick * k)) using (var q = Round(x * k, y * k, w * k, h * k, r * k)) g.DrawPath(p, q); }
 
     // ---------------------------------------------------------------- customise: panels and colors, over the right side so the rest shows each change at once
@@ -993,14 +1052,14 @@ class Dashboard : Form
         foreach (string[] v in Config.Panels())
         {
             string part = v[0], id = "p" + part; bool on = Config.Shown(part);
-            if (hover == id) Fill(Button_, m - 12, y, iw + 24, 44, 8);
-            T(v[1], F(Body, 19), Ink, m, y + 9, iw - 80); Switch_(on, m + iw - 60, y + 6);
-            Tap(id, m - 12, y, iw + 24, 44, () => Keep("hide", Config.Show(part, !on))); y += 44;
+            if (hover == id) Fill(Button_, m - 12, y, iw + 24, 38, 8);
+            T(v[1], F(Body, 19), Ink, m, y + 6, iw - 80); SmallSwitch(on, m + iw - 48, y + 7);
+            Tap(id, m - 12, y, iw + 24, 38, () => Keep("hide", Config.Show(part, !on))); y += 38;
         }
         if (Config.FoundGaming)
         {
-            if (hover == "psave") Fill(Button_, m - 12, y, iw + 24, 44, 8);
-            T("Save battery in Work mode", F(Body, 19), Ink, m, y + 9, iw - 80); Switch_(Config.SavePower, m + iw - 60, y + 6); Tap("psave", m - 12, y, iw + 24, 44, ToggleSaving); y += 44;
+            if (hover == "psave") Fill(Button_, m - 12, y, iw + 24, 38, 8);
+            T("Save battery in Work mode", F(Body, 19), Ink, m, y + 6, iw - 80); SmallSwitch(Config.SavePower, m + iw - 48, y + 7); Tap("psave", m - 12, y, iw + 24, 38, ToggleSaving); y += 38;
         }
 
         y += 24; T("Theme", F(BodyBold, 18), Dim, m, y); y += 36;
@@ -1078,6 +1137,10 @@ class Dashboard : Form
         s.Linux = Config.HasLinux; s.LinuxBytes = 750L << 20;
         if (all || scene == "demo-ci") foreach (string t in new[] { "Checks|shop-app|Run unit tests|7", "Build (android, release)|shop-app|Run ./gradlew assembleRelease --stacktrace|4", "review|shop-api|Run actions/checkout@v4|0" }) { string[] v = t.Split('|'); s.Jobs.Add(new Job { Name = v[0], Repo = v[1], Step = v[2], Since = DateTime.UtcNow.AddMinutes(-int.Parse(v[3])) }); }
         if (scene == "demo-ci") { Config.CiUser = "runner"; Config.FoundChats = false; }
+        if (Config.HasLimits) foreach (string t in new[] { "Antigravity|64|2||antigravity", "Claude (Personal)|38|75||claudeAgent", "Claude (Work)|81|28|Fable|claudeAgent", "Codex|12|140||codex", "Grok|7|100||grok" })
+        {
+            string[] v = t.Split('|'); s.Limits.Add(new Limit { Name = v[0], Driver = v[4], Used = int.Parse(v[1]), Resets = DateTime.UtcNow.AddHours(int.Parse(v[2])), Checked = DateTime.UtcNow, Extra = v[3], ExtraUsed = v[3] == "" ? 0 : 22 });
+        }
         if (!Config.HasChats) return;
         s.T3Up = s.ChatsKnown = s.Tunnel = true;
         s.Chats.Add(new Chat { Title = "Add dark mode to settings", Project = "shop-app", State = "running", Since = DateTime.UtcNow.AddMinutes(-12), NeedsYou = true });
@@ -1089,11 +1152,11 @@ class Dashboard : Form
     {
         if (scene.StartsWith("demo") || scene == "welcome")
         {
-            var e = new Dashboard { snap = new Snap(), welcome = scene == "welcome", tuning = scene.StartsWith("demo-customise"), demo = true }; Demo(scene, e.snap);
+            var e = new Dashboard { snap = new Snap(), welcome = scene == "welcome", tuning = scene.StartsWith("demo-customise"), demo = true, ticks = scene == "demo-numbers" ? 2 : 0 }; Demo(scene, e.snap);
             var rn = new Random(4); double c = 23; for (int i = 0; i < 90; i++) { c = Math.Max(6, Math.Min(70, c + rn.Next(-7, 8))); Push(e.cpu, c); Push(e.ram, 54 + i * 0.03); Push(e.disk, rn.Next(10) > 7 ? rn.Next(5, 40) : 2); }
             if (e.welcome) e.focus = "start"; Save(e, file, w, h); return;
         }
-        var d = new Dashboard(); var s = new Snap(); var m = new Meter(); m.Processes(); Thread.Sleep(900); m.Totals(s); s.Apps = m.Processes(); T3Data.Read(s); Sound.Read(s); Device(s); s.Windows = OpenWindows.List();
+        var d = new Dashboard(); var s = new Snap(); var m = new Meter(); m.Processes(); Thread.Sleep(900); m.Totals(s); s.Apps = m.Processes(); T3Data.Read(s); if (Config.HasLimits) s.Limits = Limits.Read(LimitsDir); Sound.Read(s); Device(s); s.Windows = OpenWindows.List();
         if (scene == "off") s.Apps.RemoveAll(a => a.Name.StartsWith("qemu"));
         foreach (AppUse a in s.Apps) { if (a.Name == "qemu-system-x86_64-headless") s.EmulatorBytes = a.Bytes; if (a.Name == "vmmemWSL") { s.Linux = true; s.LinuxBytes = a.Bytes; } }
         try { if (scene != "off") { d.phone = Adb.Screen(); s.Emulator = Emu.Ready; s.EmulatorApp = Adb.AppName(Adb.Shell("dumpsys window displays | grep -m1 mCurrentFocus")); } } catch (Exception) { s.Emulator = Emu.Starting; }

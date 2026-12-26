@@ -27,6 +27,7 @@ The taskbar, Start menu and Explorer close while Work mode is open. Your other a
 | **Open windows** | Switch to any window, or close it |
 | **App buttons** | Browser, terminal, editor, files, Task Manager and Windows Settings |
 | **Chats** | Running [T3 Code](https://t3.codes) chats, and which of them need your answer |
+| **Weekly usage** | How much of its weekly limit each AI account in T3 Code has used, such as Claude, Codex or Antigravity, and when it resets. Each ring shows the logo and the percentage in turn |
 | **Linux** | Whether WSL is running, and how much memory it uses. With `ci_user` set, also every job that GitHub Actions runners in it are running |
 | **Android emulator** | Its live screen, with an on/off switch |
 | **Gaming mode** | Stops all of these tools for a game and starts them again. [Optional](#gaming-mode) |
@@ -166,7 +167,7 @@ editor = C:\Program Files\Sublime Text\sublime_text.exe
 
 | Setting | What it does | Normally |
 |---|---|---|
-| `hide` | Parts to leave out: `meters` (CPU, memory and disk), `memory` (apps using the most), `windows`, `chats`, `linux`, `emulator`, `gaming` | nothing |
+| `hide` | Parts to leave out: `meters` (CPU, memory and disk), `memory` (apps using the most), `windows`, `chats`, `limits` (weekly usage of AI accounts), `linux`, `emulator`, `gaming` | nothing |
 | `theme` | `dark`, `black`, `midnight`, `plum`, `light` or `paper` | `dark` |
 | `accent` | `green`, `teal`, `blue`, `violet`, `pink`, `grey` or a colour such as `#FF8800` | from the theme |
 | `background`, `text` | A colour such as `#101820` | from the theme |
@@ -209,6 +210,7 @@ If something looks wrong, see `log.txt` in the same folder.
 
 - Work mode covers your main screen only.
 - Chats are read from T3 Code's own database and never changed. A T3 Code update can break that part.
+- Weekly usage comes from the numbers T3 Code saves on this PC. An account shows up once it is turned on and signed in there. Work mode never reads your logins.
 
 ## Build it yourself
 
@@ -240,4 +242,4 @@ To release, push a tag such as `v1.0.0`. GitHub Actions then tests, builds and p
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The provider logos come from [Lobe Icons](https://github.com/lobehub/lobe-icons), see [THIRD-PARTY.txt](THIRD-PARTY.txt).
