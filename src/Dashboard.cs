@@ -858,37 +858,44 @@ class Dashboard : Form
     static Color LimitColor(double used, Color fine) { return used >= 90 ? Red : used >= 75 ? Amber : fine; }
     static bool Over(Limit l) { return l.Resets != DateTime.MinValue && l.Resets < DateTime.UtcNow; } // a new week began and T3 Code has not asked again yet
     static string Percent(double used) { return (used > 0 && used < 1 ? "<1" : Math.Floor(used).ToString()) + "%"; }
+    // The account with the most left comes first. One without a number yet goes before those that are running out.
+    List<Limit> LimitOrder(int n) { return snap.Limits.OrderBy(l => Over(l) ? 74.5 : l.Used).ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase).Take(n).ToList(); }
     static string LimitReset(Limit l)
     {
-        if (Over(l)) return "Reset since last check"; string t = l.Monthly ? "Monthly, " : ""; if (l.Resets == DateTime.MinValue) return l.Monthly ? "Monthly" : "";
-        DateTime at = l.Resets.ToLocalTime(); return t + (t == "" ? "Resets " : "resets ") + (at.Date == DateTime.Today ? "today " + at.ToString("HH:mm") : (at.Date - DateTime.Today).TotalDays < 7 ? at.ToString("ddd HH:mm") : at.ToString("d MMM"));
+        if (Over(l)) return "not read yet"; if (l.Resets == DateTime.MinValue) return l.Monthly ? "monthly" : "";
+        double min = (l.Resets - DateTime.UtcNow).TotalMinutes; if (min < 60) return "in " + Math.Max(1, (int)min) + " min";
+        DateTime at = l.Resets.ToLocalTime(); double days = (at.Date - DateTime.Today).TotalDays; return days == 0 ? "today " + at.ToString("HH:mm") : days < 7 ? at.ToString("ddd HH:mm") : at.ToString("d MMM");
     }
-    static string LimitExtra(Limit l) { return l.Extra == "" || Over(l) ? "" : l.Extra + " limit " + Percent(l.ExtraUsed); }
-    void LimitBar(Limit l, float x, float y, float w, float h)
+    // Another weekly limit of the same account, only when it is running out.
+    static string LimitExtra(Limit l) { return l.Extra == "" || Over(l) || l.ExtraUsed < 75 ? "" : l.Extra + " " + Percent(l.ExtraUsed); }
+    // The number, and the bar below the name. Returns the width of the number.
+    float LimitNumber(Limit l, float x, float y, float w)
     {
-        Fill(Line, x, y, w, h, h / 2); if (!Over(l) && l.Used > 0) Fill(LimitColor(l.Used, Accent), x, y, Math.Max(h, w * (float)l.Used / 100), h, h / 2);
+        bool over = Over(l); string t = over ? "Reset" : Percent(l.Used); Font f = F(BodyBold, over ? 18 : 22); TR(t, f, over ? Ink : LimitColor(l.Used, Ink), x + w, over ? y : y - 3);
+        Fill(Line, x, y + 26, w, 6, 3); if (!over && l.Used > 0) Fill(LimitColor(l.Used, Accent), x, y + 26, Math.Max(6, w * (float)l.Used / 100), 6, 3); return Width_(t, f);
     }
+    static Color LimitName(Limit l) { return l.Used >= 100 && !Over(l) ? Dim : Ink; }
+    static Color LimitWhen(Limit l) { return l.Used >= 75 && !Over(l) ? Ink : Dim; }
     // Returns its height.
     float LimitsPart(float x, float y, float w, int rows)
     {
-        T("Weekly usage", F(Big, 28), Ink, x, y); float cy = y + 52;
-        foreach (Limit l in snap.Limits.Take(rows))
+        Font small = F(Body, 16); float rx = x + w - 76, cy = y + 52; T("Weekly usage", F(Big, 28), Ink, x, y); TR("used", small, Dim, x + w, y + 12); TR("resets", small, Dim, rx, y + 12);
+        foreach (Limit l in LimitOrder(rows))
         {
-            string reset = LimitReset(l), extra = LimitExtra(l); float rx = x + w - 60, rw = Width_(reset, F(Body, 16)), ew = extra == "" ? 0 : Width_(extra, F(Body, 16)) + 14, nw = Math.Min(Width_(l.Name, F(Body, 18)) + 2, w - 60 - rw - ew - 20);
-            TR(Over(l) ? "\u2013" : Percent(l.Used), F(BodyBold, 18), Over(l) ? Dim : LimitColor(l.Used, Ink), x + w, cy); TR(reset, F(Body, 16), Dim, rx, cy + 2);
-            T(l.Name, F(Body, 18), Ink, x, cy, nw); if (extra != "") T(extra, F(Body, 16), LimitColor(l.ExtraUsed, Dim), x + nw + 12, cy + 2); LimitBar(l, x, cy + 27, w, 3); cy += 40;
+            string reset = LimitReset(l), extra = LimitExtra(l); float rw = Width_(reset, small), ew = extra == "" ? 0 : Width_(extra, small) + 12, nw = Math.Min(Width_(l.Name, F(Body, 18)) + 2, w - 76 - rw - 16 - ew);
+            LimitNumber(l, x, cy, w); TR(reset, small, LimitWhen(l), rx, cy + 2); T(l.Name, F(Body, 18), LimitName(l), x, cy, nw);
+            if (extra != "") T(extra, small, LimitColor(l.ExtraUsed, Dim), x + nw + 12, cy + 2); cy += 42;
         }
-        return 52 + rows * 40;
+        return 52 + rows * 42;
     }
     void LimitsStrip(float x, float y, float w, int n)
     {
-        T("Weekly usage", F(BodyBold, 18), Dim, x, y); y += 30; float gap = 32, cw = (w - (Math.Max(3, n) - 1) * gap) / Math.Max(3, n);
-        foreach (Limit l in snap.Limits.Take(n))
+        T("Weekly usage", F(BodyBold, 18), Dim, x, y); T("and when it resets", F(Body, 15), Dim, x + Width_("Weekly usage", F(BodyBold, 18)) + 10, y + 3); y += 30;
+        int cells = Math.Max(3, n); float gap = 32, cw = (w - (cells - 1) * gap) / cells;
+        foreach (Limit l in LimitOrder(n))
         {
-            string p = Over(l) ? "\u2013" : Percent(l.Used), reset = LimitReset(l), extra = LimitExtra(l); float ew = extra == "" ? 0 : Width_(extra, F(Body, 15));
-            if (ew + 12 + Width_(reset, F(Body, 15)) > cw && reset.StartsWith("Resets ")) reset = reset.Substring(7);
-            TR(p, F(BodyBold, 18), Over(l) ? Dim : LimitColor(l.Used, Ink), x + cw, y); T(l.Name, F(Body, 18), Ink, x, y, cw - Width_(p, F(BodyBold, 18)) - 12);
-            LimitBar(l, x, y + 28, cw, 4); T(reset, F(Body, 15), Dim, x, y + 37, cw - ew - (ew > 0 ? 12 : 0)); if (ew > 0) TR(extra, F(Body, 15), LimitColor(l.ExtraUsed, Dim), x + cw, y + 37); x += cw + gap;
+            string extra = LimitExtra(l); float ew = extra == "" ? 0 : Width_(extra, F(Body, 15)) + 12;
+            T(l.Name, F(Body, 18), LimitName(l), x, y, cw - LimitNumber(l, x, y, cw) - 12); T(LimitReset(l), F(Body, 15), LimitWhen(l), x, y + 40, cw - ew); if (ew > 0) TR(extra, F(Body, 15), LimitColor(l.ExtraUsed, Dim), x + cw, y + 40); x += cw + gap;
         }
     }
 
