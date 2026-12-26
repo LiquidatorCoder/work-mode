@@ -38,6 +38,10 @@ static class ConfigTest
         var ci = new Snap(); Linux.Parse("job\t60\tme/app\tTest \\\"a\\\" \\u00e9\tRun tests\njob\t300\tme/api\tBuild\t\njob\t1\t\t\t\nother\t0\n", ci);
         Is("CI jobs, oldest first", string.Join("|", ci.Jobs.ConvertAll(j => j.Repo + ":" + j.Name + ":" + j.Step)), "api:Build:|app:Test \"a\" \u00e9:Run tests|:Starting:"); Is("CI job count", ci.CiJobs, 3);
         Linux.Parse("job\t60\tme/app", ci); Is("a cut-off answer is ignored", ci.Jobs.Count, 3); Linux.Parse("other\t2\n", ci); Is("no runner, but other CI work", ci.Jobs.Count + "/" + ci.CiJobs, "0/2");
+        // search
+        Func<string, string, int> m = (name, typed) => Dashboard.Match_(name, "task manager", typed);
+        Is("search: the start of the name counts most", m("Edge", "ed") > m("Microsoft Edge", "ed") && m("Microsoft Edge", "ed") > m("OneDrive edited", "drive") && m("Reduced", "ed") > 0, true);
+        Is("search: every word has to match", m("Visual Studio Code", "code vis") > 0 && m("Visual Studio Code", "code x") == 0, true); Is("search: other names, any case", m("Tasks", "MANAGER") > 0, true); Is("search: signs are plain text", m("C++ (x64)", "c++ (") > 0 && m("abc", ".*") == 0, true);
         // weekly limits
         Func<string, string, string> acc = (on, w) => "{\"displayName\":\"Claude\",\"driver\":\"claudeAgent\",\"enabled\":" + on + ",\"usageLimits\":{\"checkedAt\":\"" + DateTime.UtcNow.ToString("o") + "\",\"windows\":[" + w + "]}}";
         Func<string, string, string, string> win_ = (kind, label, used) => "{\"kind\":\"" + kind + "\",\"label\":\"" + label + "\",\"usedPercent\":" + used + ",\"resetsAt\":\"2026-12-29T00:00:00.000Z\"}";

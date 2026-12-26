@@ -13,7 +13,7 @@
 
 [Install](#install) · [Getting back to the desktop](#getting-back-to-the-desktop) · [Settings](#settings) · [Build it yourself](#build-it-yourself)
 
-<img src="docs/dashboard.png" alt="Work mode showing CPU, memory and disk, three running chats, open windows and the Android emulator">
+<img src="docs/dashboard.png" alt="Work mode showing that one chat needs an answer, three chats on a time line, memory, weekly usage and open windows">
 
 </div>
 
@@ -23,13 +23,15 @@ The taskbar, Start menu and Explorer close while Work mode is open. Your other a
 
 | Part | What it shows |
 |---|---|
-| **Your PC at a glance** | CPU, memory and disk, and which apps use the most memory |
+| **A headline** | One sentence that says if anything needs you, and one for what is running |
+| **Chats** | Running [T3 Code](https://t3.codes) chats on a time line, and which of them need your answer. Click one to open it |
+| **Search** | Start typing to open any window, chat or app from the Start menu |
+| **Your PC at a glance** | What fills your memory, how busy the processor and disk are, and which app is behind it |
 | **Open windows** | Switch to any window, or close it |
 | **App buttons** | Browser, terminal, editor, files, Task Manager and Windows Settings |
-| **Chats** | Running [T3 Code](https://t3.codes) chats, and which of them need your answer |
-| **Weekly usage** | How much of its weekly limit each AI account in T3 Code has left, such as Claude, Codex or Antigravity, and when it resets. Each ring shows the logo and the percentage in turn |
-| **Linux** | Whether WSL is running, and how much memory it uses. With `ci_user` set, also every job that GitHub Actions runners in it are running |
-| **Android emulator** | Its live screen, with an on/off switch |
+| **Weekly usage** | How much of its weekly limit each AI account in T3 Code has left, such as Claude, Codex or Antigravity, and when it resets. The mark below a bar shows how much would be left at an even pace |
+| **Linux** | Whether WSL is running, and how much memory it uses. With `ci_user` set, also every job that GitHub Actions runners in it are running, on the same time line |
+| **Android emulator** | An on/off switch, and its live screen while it runs |
 | **Gaming mode** | Stops all of these tools for a game and starts them again. [Optional](#gaming-mode) |
 
 Work mode looks for these tools by itself. If you do not have T3 Code, WSL or the emulator, that part is left out and the rest takes its place:
@@ -141,6 +143,7 @@ Your user folder, Downloads, Desktop, Documents, the main Temp folder and Window
 Click **Customise** in the bottom bar to:
 
 - turn panels on and off
+- open Work mode when you sign in
 - pick a theme: Dark, Black, Midnight, Plum, Light or Paper
 - set your own accent, background and text colours
 - see your version and check for updates

@@ -60,7 +60,8 @@ class Look
     static Color Rgb(int r, int g, int b) { return Color.FromArgb(r, g, b); }
     static Color Mix(Color a, Color b, double t) { return Rgb((int)Math.Round(a.R + (b.R - a.R) * t), (int)Math.Round(a.G + (b.G - a.G) * t), (int)Math.Round(a.B + (b.B - a.B) * t)); }
     static Color On(Color back, Color dark) { return Contrast(dark, back) >= Contrast(Color.White, back) ? dark : Color.White; }
-    Color Shade(double t) { return Mix(Bg, Ink, t); }
+    public static Color On(Color back) { return On(back, Rgb(18, 12, 12)); }
+    public Color Shade(double t) { return Mix(Bg, Ink, t); }
     // Moves a color towards the text color until it stands out enough from the background.
     Color Clear(Color c, double least) { return Clear(c, least, Bg); }
     Color Clear(Color c, double least, Color back) { for (int i = 0; i < 10; i++) { Color m = Mix(c, Ink, i / 10.0); if (Contrast(m, back) >= least) return m; } return Ink; }

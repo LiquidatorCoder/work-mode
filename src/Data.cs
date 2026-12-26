@@ -12,7 +12,7 @@ using System.Text.RegularExpressions;
 // ---------------------------------------------------------------- what the dashboard shows
 
 class AppUse { public string Name; public double Cpu; public long Bytes; public int Count; }
-class Chat { public string Title, Project, State; public DateTime Since; public bool NeedsYou; }
+class Chat { public string Id = "", Title, Project, State; public DateTime Since; public bool NeedsYou; }
 // One AI account. Extra: another weekly limit of the same account, such as one model's own.
 class Limit { public string Name, Driver = "", Extra = ""; public double Used, ExtraUsed; public DateTime Resets, Checked; public bool Monthly; }
 class Win { public IntPtr Handle; public string Title; public System.Drawing.Bitmap Icon; }
@@ -164,6 +164,12 @@ static class T3Data
         return l.Where(x => !x.Contains(";")).ToList();
     }
 
+    // T3 Code's name for this PC. It is part of the address of every chat. Empty when it is not known.
+    public static string Environment_()
+    {
+        try { string id = File.ReadAllText(Config.T3Data + "environment-id").Trim(); return Regex.IsMatch(id, @"^[\w-]+$") ? id : ""; } catch (IOException) { return ""; } catch (UnauthorizedAccessException) { return ""; }
+    }
+
     // Opens, reads and closes each time, so T3's own database upkeep is never held up.
     public static void Read(Snap s)
     {
@@ -176,13 +182,13 @@ static class T3Data
             sqlite3_busy_timeout(db, 300);
             var list = new List<Chat>(); int helpers = 0;
             bool ok = Query(db, @"SELECT t.title, coalesce(p.title,''), r.status, r.requested_at,
-                  (SELECT count(*) FROM orchestration_v2_projection_runtime_requests q WHERE q.thread_id=r.thread_id AND q.resolved_at IS NULL)
+                  (SELECT count(*) FROM orchestration_v2_projection_runtime_requests q WHERE q.thread_id=r.thread_id AND q.resolved_at IS NULL), t.thread_id
                 FROM orchestration_v2_projection_runs r JOIN orchestration_v2_projection_threads t ON t.thread_id=r.thread_id
                 LEFT JOIN projection_projects p ON p.project_id=t.project_id
                 WHERE r.status IN ('queued','preparing','starting','running','waiting') AND t.deleted_at IS NULL ORDER BY r.requested_at", st =>
             {
                 DateTime at; DateTime.TryParse(Text(st, 3), null, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out at);
-                list.Add(new Chat { Title = Text(st, 0), Project = Text(st, 1), State = Text(st, 2), Since = at, NeedsYou = Text(st, 4) != "0" });
+                list.Add(new Chat { Title = Text(st, 0), Project = Text(st, 1), State = Text(st, 2), Since = at, NeedsYou = Text(st, 4) != "0", Id = Text(st, 5) });
             });
             ok &= Query(db, "SELECT count(*) FROM orchestration_v2_projection_subagents WHERE status='running'", st => int.TryParse(Text(st, 0), out helpers));
             if (ok) { s.Chats = list; s.Helpers = helpers; s.ChatsKnown = true; }
