@@ -42,17 +42,18 @@ class Meter
     [StructLayout(LayoutKind.Explicit)] struct PdhValue { [FieldOffset(0)] public int Status; [FieldOffset(8)] public double Value; }
     [DllImport("pdh.dll")] static extern int PdhGetFormattedCounterValue(IntPtr c, int fmt, IntPtr type, out PdhValue v);
 
-    long idle0, total0; IntPtr query, idleTime;
+    long idle0, total0; IntPtr query; volatile object idleTime; // the disk counter, once Windows has loaded it
     IntPtr buf = Marshal.AllocHGlobal(1 << 20); int bufLen = 1 << 20;
     Dictionary<long, long> before = new Dictionary<long, long>(); DateTime beforeAt;
 
     public Meter()
     {
-        if (PdhOpenQuery(null, IntPtr.Zero, out query) == 0)
+        // The first time this takes a second or more, so the other numbers do not wait for it.
+        System.Threading.ThreadPool.QueueUserWorkItem(o =>
         {
-            PdhAddEnglishCounter(query, @"\PhysicalDisk(_Total)\% Idle Time", IntPtr.Zero, out idleTime);
-            PdhCollectQueryData(query);
-        }
+            IntPtr c; if (PdhOpenQuery(null, IntPtr.Zero, out query) != 0 || PdhAddEnglishCounter(query, @"\PhysicalDisk(_Total)\% Idle Time", IntPtr.Zero, out c) != 0) return;
+            PdhCollectQueryData(query); idleTime = c;
+        });
         long i, k, u; GetSystemTimes(out i, out k, out u); idle0 = i; total0 = k + u;
     }
 
@@ -66,7 +67,7 @@ class Meter
         GlobalMemoryStatusEx(ref m);
         s.RamTotal = (long)m.Total; s.RamUsed = (long)(m.Total - m.Avail);
         PdhValue v;
-        if (idleTime != IntPtr.Zero && PdhCollectQueryData(query) == 0 && PdhGetFormattedCounterValue(idleTime, 0x200, IntPtr.Zero, out v) == 0)
+        if (idleTime != null && PdhCollectQueryData(query) == 0 && PdhGetFormattedCounterValue((IntPtr)idleTime, 0x200, IntPtr.Zero, out v) == 0)
             s.DiskBusy = Math.Max(0, Math.Min(100, 100 - v.Value));
         try { var d = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)); s.DiskFree = d.AvailableFreeSpace; s.DiskTotal = d.TotalSize; } catch (IOException) { }
     }

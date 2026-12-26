@@ -9,6 +9,7 @@ using System.Linq;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 class Dashboard : Form
@@ -25,18 +26,17 @@ class Dashboard : Form
     static Color OnAccent { get { return Look.Now.OnAccent; } } static Color Good { get { return Look.Now.Good; } } static Color Amber { get { return Look.Now.Amber; } }
     static Color Red { get { return Look.Now.Red; } }
     // Windows 10 does not have the newer fonts.
-    static readonly HashSet<string> Installed = new HashSet<string>(new InstalledFontCollection().Families.Select(f => f.Name));
     static readonly string Body = Pick("Segoe UI Variable Text", "Segoe UI"), BodyBold = Pick("Segoe UI Variable Text Semibold", "Segoe UI Semibold"), Big = Pick("Segoe UI Variable Display Semib", "Segoe UI Semibold"), Icons = Pick("Segoe Fluent Icons", "Segoe MDL2 Assets");
-    static string Pick(string name, string old) { return Installed.Contains(name) ? name : old; }
-    readonly Dictionary<string, Font> fonts = new Dictionary<string, Font>();
+    static string Pick(string name, string old) { try { using (new FontFamily(name)) return name; } catch (ArgumentException) { return old; } }
+    readonly Dictionary<string, Font> fonts = new Dictionary<string, Font>(); readonly Dictionary<Font, float> heights = new Dictionary<Font, float>();
     float k = 1; // scale: 1 on a 1920 x 1080 screen
 
     // ---- state
     Mode mode = Mode.Desktop; bool switching, closing, closeLater; volatile bool live = true;
-    volatile bool front = true;
+    volatile bool front = true; readonly AutoResetEvent wake = new AutoResetEvent(false); // set when Work mode opens, so its numbers are there at once
     Snap snap = new Snap(); State gm = new State();
     readonly Queue<double> cpu = new Queue<double>(), ram = new Queue<double>(), disk = new Queue<double>();
-    Bitmap phone; DateTime phoneAt;
+    Bitmap phone; Size phoneSize; // the picture is kept in the size it is drawn in
     readonly List<Hit> hits = new List<Hit>(); string hover = "", focus = "";
     bool welcome, tuning; Ask ask; string toast = ""; bool toastBad; DateTime toastUntil;
     string wanted; DateTime wantedUntil; bool emuBusy; string emuText = ""; int chatPage, winPage, ciPage;
@@ -81,7 +81,7 @@ class Dashboard : Form
     {
         base.OnLoad(e);
         RegisterHotKey(Handle, 1, 0x4003, (int)Keys.D); // Ctrl+Alt+D
-        new Thread(Watch) { IsBackground = true, Name = "watch" }.Start();
+        new Thread(Watch) { IsBackground = true, Name = "watch" }.Start(); ThreadPool.QueueUserWorkItem(o => { bool b = Config.StopsChats; });
         ReadGaming(); lastOp = gm.OpId; clock.Start();
         if (gm.Phase == State.On || gm.Phase == State.TurningOn) { mode = Mode.Gaming; tray.Visible = true; BeginInvoke((Action)(() => { Hide(); })); }
         else if (Program.Back == "desktop") { tray.Visible = true; BeginInvoke((Action)(() => { Hide(); Program.Back = ""; })); }
@@ -105,7 +105,7 @@ class Dashboard : Form
             Bounds = Area; Show(); ToFront(); front = true; Invalidate(); return;
         }
         Bounds = Area; Show(); WindowState = FormWindowState.Normal; ToFront(); front = true;
-        mode = Mode.Work; tray.Visible = false; Refresh();
+        mode = Mode.Work; wake.Set(); tray.Visible = false; Refresh();
         if (!DesktopShell.IsOpen) { Keys_(true); EnsureGuard(); return; }
         string wait = DesktopShell.Wait; closeLater = wait != null;
         if (closeLater) { Say(wait, false); return; } // Tick tries again
@@ -121,7 +121,7 @@ class Dashboard : Form
     // Work mode without coming to the front.
     void Behind()
     {
-        Program.Back = ""; mode = Mode.Work; Keys_(true); EnsureGuard();
+        Program.Back = ""; mode = Mode.Work; wake.Set(); Keys_(true); EnsureGuard();
         Rectangle a = Area; SetWindowPos(Handle, (IntPtr)1, a.X, a.Y, a.Width, a.Height, 0x10);
     }
 
@@ -390,7 +390,7 @@ class Dashboard : Form
     {
         if (savingNow || switching || closing || welcome || wanted != null || gm.Busy || !Config.FoundGaming || Requests != null) return;
         bool game = gm.Phase == State.On; savingNow = true;
-        Later(() => { Saving.Step(game, Running_()); return true; }, ok => { savingNow = false; string t = Saving.News(); if (t != null && mode == Mode.Work) Say(t, false); });
+        Later(() => { Saving.Step(game, Running_); return true; }, ok => { savingNow = false; string t = Saving.News(); if (t != null && mode == Mode.Work) Say(t, false); });
     }
     static bool OnBattery { get { return SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline; } }
 
@@ -405,10 +405,10 @@ class Dashboard : Form
     // Background thread: collects everything. It does almost nothing while this screen is hidden or covered.
     void Watch()
     {
-        var meter = new Meter(); int n = 0; var s = new Snap(); DateTime badSince = DateTime.MinValue, emuSeen = DateTime.MinValue;
+        var meter = new Meter(); Task<Action<Snap>> phoneAsk = null, linuxAsk = null; int n = 0; var s = new Snap(); DateTime badSince = DateTime.MinValue, emuSeen = DateTime.MinValue;
         while (live)
         {
-            if (mode == Mode.Gaming || mode == Mode.Desktop) { if (n > 0) { n = 0; Adb.Forget(); Phone(null); GC.Collect(); } Thread.Sleep(1000); continue; }
+            if (mode == Mode.Gaming || mode == Mode.Desktop) { if (n > 0 && (phoneAsk == null || phoneAsk.IsCompleted)) { n = 0; phoneAsk = null; Adb.Forget(); Phone(null); GC.Collect(); } wake.WaitOne(1000); continue; }
             var x = (Snap)Copy(s);
             Try(() => meter.Totals(x));
             if (n % 3 == 0) Try(() =>
@@ -419,29 +419,39 @@ class Dashboard : Form
                 if (q == null) { x.Emulator = Emu.Off; x.EmulatorApp = ""; badSince = DateTime.MinValue; emuSeen = DateTime.MinValue; Phone(null); }
                 else if (emuSeen == DateTime.MinValue) emuSeen = DateTime.Now;
             });
+            // Android and Linux can take seconds to answer, so they are asked on the side. Their answers go in here.
+            if (phoneAsk != null && phoneAsk.IsCompleted) { var a = phoneAsk; phoneAsk = null; if (Config.HasEmulator && x.EmulatorBytes > 0) Try(() => a.Result(x)); else Phone(null); }
+            if (linuxAsk != null && linuxAsk.IsCompleted) { var a = linuxAsk; linuxAsk = null; Try(() => a.Result(x)); }
             if (front || n % 15 == 0)
             {
                 if (n % 2 == 0) Try(() => { x.Windows = OpenWindows.List(); });
                 if (n % 4 == 0 && Config.FoundChats) Try(() => T3Data.Read(x));
                 if (n % 5 == 0) { Try(() => Sound.Read(x)); Try(() => Device(x)); }
-                if (!Config.HasEmulator) { badSince = DateTime.MinValue; Adb.Forget(); Phone(null); }
-                else if (x.EmulatorBytes > 0 && n % (Away ? 30 : 3) == 1) try
+                if (!Config.HasEmulator) { badSince = DateTime.MinValue; if (phoneAsk == null) Adb.Forget(); Phone(null); }
+                else if (x.EmulatorBytes > 0 && phoneAsk == null && n % (Away ? 30 : 3) == 1) phoneAsk = Task.Run(() =>
                 {
-                    if (Adb.Shell("getprop sys.boot_completed") != "1") { x.Emulator = Emu.Starting; }
-                    else
+                    try
                     {
-                        x.EmulatorApp = Adb.AppName(Adb.Shell("dumpsys window displays | grep -m1 mCurrentFocus"));
+                        if (Adb.Shell("getprop sys.boot_completed") != "1") return y => y.Emulator = Emu.Starting;
+                        string app = Adb.AppName(Adb.Shell("dumpsys window displays | grep -m1 mCurrentFocus"));
                         if (front) { Bitmap b = Adb.Screen(); if (b != null) Phone(b); }
-                        x.Emulator = Emu.Ready; badSince = DateTime.MinValue;
+                        return y => { y.EmulatorApp = app; y.Emulator = Emu.Ready; badSince = DateTime.MinValue; };
                     }
-                }
-                catch (Exception)
+                    catch (Exception)
+                    {
+                        return (Action<Snap>)(y =>
+                        {
+                            if (badSince == DateTime.MinValue) badSince = DateTime.Now;
+                            bool was = y.Emulator == Emu.Ready || y.Emulator == Emu.Stuck;
+                            y.Emulator = (DateTime.Now - badSince).TotalSeconds > (was ? 20 : 180) ? Emu.Stuck : was ? y.Emulator : Emu.Starting;
+                        });
+                    }
+                });
+                if (linuxAsk == null && n % (Away ? 30 : 10) == 2 && x.Linux && Config.HasLinux && Config.CiUser != "" && Requests == null) linuxAsk = Task.Run(() =>
                 {
-                    if (badSince == DateTime.MinValue) badSince = DateTime.Now;
-                    bool was = x.Emulator == Emu.Ready || x.Emulator == Emu.Stuck;
-                    x.Emulator = (DateTime.Now - badSince).TotalSeconds > (was ? 20 : 180) ? Emu.Stuck : was ? x.Emulator : Emu.Starting;
-                }
-                if (n % (Away ? 30 : 10) == 2 && x.Linux && Config.HasLinux && Config.CiUser != "" && Requests == null) Try(() => Linux.Read(x));
+                    var t = new Snap(); Try(() => Linux.Read(t));
+                    return (Action<Snap>)(y => { if (t.JobsAt != DateTime.MinValue) { y.Jobs = t.Jobs; y.CiJobs = t.CiJobs; y.JobsAt = t.JobsAt; } });
+                });
                 // A busy Linux can be slow to answer, so the last answer stays for a while.
                 if (!x.Linux || !Config.HasLinux || (DateTime.UtcNow - x.JobsAt).TotalSeconds > 90) { x.CiJobs = -1; x.Jobs = new List<Job>(); }
             }
@@ -453,12 +463,26 @@ class Dashboard : Form
     static void Try(Action a) { try { a(); } catch (Exception e) { Note.Write(e.GetType().Name + ": " + e.Message); } }
     static object Copy(Snap s) { return typeof(Snap).GetMethod("MemberwiseClone", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(s, null); }
     static void Push(Queue<double> q, double v) { q.Enqueue(v); while (q.Count > 90) q.Dequeue(); }
-    void Phone(Bitmap b) { lock (this) { if (phone != null) phone.Dispose(); phone = b; phoneAt = DateTime.Now; } }
+    // Makes the picture small once, in the background. Doing that for every repaint made the whole screen slow.
+    void Phone(Bitmap b)
+    {
+        Size z; lock (this) z = phoneSize;
+        if (b != null && !z.IsEmpty && b.Size != z)
+        {
+            var small = new Bitmap(z.Width, z.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using (b) using (var q = Graphics.FromImage(small)) { q.InterpolationMode = InterpolationMode.HighQualityBilinear; q.PixelOffsetMode = PixelOffsetMode.Half; q.DrawImage(b, 0, 0, z.Width, z.Height); }
+            b = small;
+        }
+        lock (this) { if (phone != null) phone.Dispose(); phone = b; }
+    }
 
+    static volatile bool netChanged = true; static int netAt;
     static void Device(Snap x)
     {
+        if (netAt == 0) NetworkChange.NetworkAddressChanged += (o, e) => netChanged = true;
         PowerStatus p = SystemInformation.PowerStatus;
         x.Battery = p.BatteryLifePercent > 1 ? -1 : (int)Math.Round(p.BatteryLifePercent * 100); x.Charging = p.PowerLineStatus == PowerLineStatus.Online;
+        if (!netChanged && Environment.TickCount - netAt < 60000 && Environment.TickCount - netAt >= 0) return; netChanged = false; netAt = Environment.TickCount; // slow, and Windows says when it changes
         var up = NetworkInterface.GetAllNetworkInterfaces().Where(a => a.OperationalStatus == OperationalStatus.Up && a.GetIPProperties().GatewayAddresses.Any(q => !q.Address.Equals(System.Net.IPAddress.Any))).ToList();
         x.Network = up.Any(a => a.NetworkInterfaceType == NetworkInterfaceType.Wireless80211) ? "Wi-Fi" : up.Count > 0 ? "Wired" : "Offline";
     }
@@ -543,9 +567,14 @@ class Dashboard : Form
     protected override void OnMouseMove(MouseEventArgs e)
     {
         Hit h = At(e.Location); string id = h == null ? "" : h.Id;
-        if (id != hover) { hover = id; Cursor = h != null && h.Go != null ? Cursors.Hand : Cursors.Default; Invalidate(); }
+        if (id != hover) { string old = hover; hover = id; Cursor = h != null && h.Go != null ? Cursors.Hand : Cursors.Default; Repaint(old); Repaint(id); }
     }
-    protected override void OnMouseLeave(EventArgs e) { if (hover != "") { hover = ""; Invalidate(); } }
+    protected override void OnMouseLeave(EventArgs e) { string old = hover; if (old != "") { hover = ""; Repaint(old); } }
+    // Only this part of the screen. The margin is for what is drawn around it, such as the bar behind an open window.
+    void Repaint(string id)
+    {
+        foreach (Hit h in hits) if (h.Id.TrimEnd('x') == id.TrimEnd('x')) /* a window and its close button light up together */ { RectangleF r = h.R; r.Inflate(48 * k, 12 * k); Invalidate(Rectangle.Ceiling(r)); }
+    }
     protected override void OnMouseDown(MouseEventArgs e)
     {
         focus = ""; Hit h = At(e.Location);
@@ -577,11 +606,26 @@ class Dashboard : Form
     Font F(string name, float px) { string key = name + px + "/" + k; Font f; if (!fonts.TryGetValue(key, out f)) fonts[key] = f = new Font(name, px * k, FontStyle.Regular, GraphicsUnit.Pixel); return f; }
     static readonly StringFormat Fmt = new StringFormat(StringFormat.GenericTypographic) { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces };
     float Width_(string t, Font f) { return g.MeasureString(t, f, 10000, Fmt).Width / k; }
-    void T(string t, Font f, Color c, float x, float y, float w = 2000) { using (var b = new SolidBrush(c)) g.DrawString(t, f, b, new RectangleF(x * k, y * k, w * k, f.Height * 1.2f), Fmt); }
+    // Parts outside the area that Windows asked for are not drawn.
+    RectangleF clip;
+    bool Skip(float x, float y, float w, float h) { return !clip.IntersectsWith(new RectangleF(x * k - 2, y * k - 2, w * k + 4, h * k + 4)); }
+    void T(string t, Font f, Color c, float x, float y, float w = 2000)
+    {
+        float h; if (!heights.TryGetValue(f, out h)) heights[f] = h = f.Height * 1.2f; // Font.Height asks the screen each time
+        if (!Skip(x, y, w, h / k)) using (var b = new SolidBrush(c)) g.DrawString(t, f, b, new RectangleF(x * k, y * k, w * k, h), Fmt);
+    }
     void TR(string t, Font f, Color c, float right, float y) { T(t, f, c, right - Width_(t, f), y); }
     void Fill(Color c, float x, float y, float w, float h, float r)
     {
-        using (var b = new SolidBrush(c)) using (var p = Round(x * k, y * k, w * k, h * k, r * k)) g.FillPath(b, p);
+        if (Skip(x, y, w, h)) return;
+        // Smooth edges are slow, so only the outer part gets them. The middle overlaps it a little.
+        int m = (int)Math.Ceiling(r * k * 0.3f) + 2; var mid = Rectangle.FromLTRB((int)Math.Ceiling(x * k) + m, (int)Math.Ceiling(y * k) + m, (int)((x + w) * k) - m, (int)((y + h) * k) - m);
+        using (var b = new SolidBrush(c)) using (var p = Round(x * k, y * k, w * k, h * k, r * k))
+        {
+            bool split = mid.Width > 8 && mid.Height > 8; if (split) p.AddRectangle(Rectangle.Inflate(mid, -2, -2));
+            g.FillPath(b, p);
+            if (split) { g.SmoothingMode = SmoothingMode.None; g.FillRectangle(b, mid); g.SmoothingMode = SmoothingMode.AntiAlias; }
+        }
     }
     static GraphicsPath Round(float x, float y, float w, float h, float r)
     {
@@ -604,7 +648,7 @@ class Dashboard : Form
 
     void Draw(Graphics gr, Size size)
     {
-        g = gr; k = Math.Min(size.Width / 1920f, size.Height / 1080f); if (k <= 0) return;
+        g = gr; clip = g.VisibleClipBounds; k = Math.Min(size.Width / 1920f, size.Height / 1080f); if (k <= 0) return;
         float W = size.Width / k, H = size.Height / k;
         hits.Clear(); g.Clear(Bg); g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         const float M = 64; const float phoneW = 352;
@@ -707,7 +751,7 @@ class Dashboard : Form
     {
         Color c = pct >= 90 ? Red : pct >= 75 ? Amber : Accent;
         T(name, F(BodyBold, 20), Dim, x, y); T(big, F(Big, 60), Ink, x - 2, y + 26); T(sub, F(Body, 18), Dim, x, y + 104, w);
-        float gy = y + 142, gh = 56; double[] v = past.ToArray();
+        float gy = y + 142, gh = 56; if (Skip(x, gy, w, gh + 2)) return; double[] v = past.ToArray();
         Rule(x, gy + gh, w);
         if (v.Length < 2) return;
         float step = w / 89f, sx = x + w - (v.Length - 1) * step; var pts = new List<PointF>();
@@ -834,10 +878,14 @@ class Dashboard : Form
         Fill(Raised, x, top - 8, w, ph + 16, 28);
         lock (this)
         {
+            var at = new Rectangle((int)Math.Round(px * k), (int)Math.Round(top * k), Math.Max(1, (int)Math.Round(pw * k)), Math.Max(1, (int)Math.Round(ph * k))); phoneSize = at.Size;
             if (phone != null && running)
             {
-                var old = g.Save(); using (var clip = Round(px * k, top * k, pw * k, ph * k, 22 * k)) g.SetClip(clip);
-                g.InterpolationMode = InterpolationMode.HighQualityBilinear; g.PixelOffsetMode = PixelOffsetMode.Half; g.DrawImage(phone, px * k, top * k, pw * k, ph * k); g.Restore(old);
+                if (!Skip(px, top, pw, ph)) using (var b = new TextureBrush(phone, WrapMode.Clamp)) using (var p = Round(at.X, at.Y, at.Width, at.Height, 22 * k))
+                {
+                    if (phone.Size != at.Size) b.ScaleTransform((float)at.Width / phone.Width, (float)at.Height / phone.Height); // only until the next picture
+                    b.TranslateTransform(at.X, at.Y, MatrixOrder.Append); g.SmoothingMode = SmoothingMode.None; g.FillPath(b, p); g.SmoothingMode = SmoothingMode.AntiAlias;
+                }
             }
             else
             {
@@ -1148,6 +1196,7 @@ static class Program
         // Each test run has its own name everywhere, so it is never mistaken for the real one or for another test.
         string name = cmd == "--test" ? a[2] : "WorkMode"; if (cmd == "--test") Title = name;
         ShowMessage = RegisterWindowMessage(name + ".Show"); QuitMessage = RegisterWindowMessage(name + ".Quit"); TrayMessage = RegisterWindowMessage(name + ".Tray"); UpdateMessage = RegisterWindowMessage(name + ".Update"); ReadyName = @"Local\" + name + ".Ready";
+        try { System.Runtime.ProfileOptimization.SetProfileRoot(Note.Dir); System.Runtime.ProfileOptimization.StartProfile("startup.jit"); } catch (Exception) { } // Windows remembers what the last start needed and prepares it on another core
         Config.Load(Note.Dir); if (cmd == "--test") Config.FoundGaming = true;
         bool first;
         using (var m = new Mutex(true, @"Local\" + name, out first))
@@ -1159,7 +1208,7 @@ static class Program
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += (o, e) => Note.Write("ERROR " + e.Exception);
             AppDomain.CurrentDomain.UnhandledException += (o, e) => Note.Write("CRASH " + e.ExceptionObject);
-            Note.Write("started " + cmd); Application.Run(new Dashboard()); Note.Write("ended");
+            Note.Write("started " + cmd); Application.Run(new Dashboard()); bool b = Config.StopsChats; Note.Write("ended"); // waits for the lookup in OnLoad: ending in the middle of it can leave the process hanging
         }
         return 0;
     }

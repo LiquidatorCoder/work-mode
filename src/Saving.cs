@@ -20,7 +20,7 @@ static class Saving
     }
 
     // Every few seconds, in the background, while no switch is going on.
-    public static void Step(bool gaming, bool emulator)
+    public static void Step(bool gaming, Func<bool> emulator)
     {
         PowerState p = PowerState.Load(Config.DataDir); bool plugged = PowerState.PluggedNow; string file = PowerState.PathOf(Config.DataDir);
         if (gaming || !Config.SavePower) Launchers.Open();
@@ -55,10 +55,10 @@ static class Saving
     }
 
     // Asked once a minute, because looking for the screens takes a moment.
-    static bool GpuCanGo(bool emulator)
+    static bool GpuCanGo(Func<bool> emulator)
     {
         if (DateTime.UtcNow < checkGpu) return false; checkGpu = DateTime.UtcNow.AddMinutes(1);
-        return Asus.Get(Asus.GpuOff) == 0 && Gpu.Blocker(emulator) == "";
+        return Asus.Get(Asus.GpuOff) == 0 && Gpu.Blocker(emulator()) == "";
     }
 
     public static void Changed() { next = checkGpu = DateTime.MinValue; told = ""; known = false; } // the switch was clicked: react at once

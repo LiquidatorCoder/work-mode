@@ -41,9 +41,12 @@ static class Config
     // Gaming mode: the engine that stops the coding tools. Set up by gaming-mode.ps1, in a folder that only admins can change.
     public static readonly string EngineRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"WorkMode\");
     public static string DataDir = EngineRoot + "data"; // the state file, read only
-    public static string T3Task = "", LinuxTask = "", LinuxServices = "", GameFolders = "";
+    public static string LinuxTask = "", LinuxServices = "", GameFolders = "";
     public static int AutoOffMinutes = 30;
     public static bool SavePower = true; public static string WorkPower = "", GamingPower = "";
+    // Looking through the scheduled tasks takes half a second, so that happens when somebody asks. The dashboard asks early, in the background.
+    static Lazy<string> t3Task = new Lazy<string>(() => "");
+    public static string T3Task { get { return t3Task.Value; } }
     // T3 Code is only stopped when a scheduled task can start it again.
     public static bool StopsChats { get { return FoundChats && T3Task != ""; } }
 
@@ -124,7 +127,8 @@ static class Config
         FoundChats = File.Exists(T3Data + "statev2.sqlite");
         try { var m = Regex.Match(File.ReadAllText(T3Data + "server-runtime.json"), "\"port\"\\s*:\\s*(\\d+)"); if (m.Success) T3Port = Number(m.Groups[1].Value, T3Port); } catch (IOException) { }
         T3Port = Number(get("t3_port", ""), T3Port);
-        T3Task = get("t3_task", FoundChats ? Sched.Named("t3code-") : "");
+        string own = get("t3_task", "");
+        t3Task = new Lazy<string>(() => { if (own != "" || !FoundChats) return own; try { return Sched.Named("t3code-"); } catch (Exception e) { Note.Write("looking for the T3 Code task: " + e.Message); return ""; } });
     }
 
     static void LoadLinux(Func<string, string, string> get)
