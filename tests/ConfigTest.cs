@@ -1,4 +1,4 @@
-using System; using System.IO; using System.Linq;
+using System; using System.Collections.Generic; using System.IO; using System.Linq;
 // Reading config.ini, and refusing emulator folders that hold more than the emulator.
 static class ConfigTest
 {
@@ -25,6 +25,12 @@ static class ConfigTest
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         foreach (string f in new[] { "", " ", "emu", "C:\\", "C:", home, home + "\\", Path.GetDirectoryName(home), win, win + "\\System32", "C:\\Program Files", home + "\\AppData", home + "\\AppData\\Local", home + "\\AppData\\Local\\Programs", dir + "missing", win + "\\..\\" })
             Is("refused folder '" + f + "'", Ini.SafeRoot(f), "");
+        Directory.CreateDirectory(dir + "code"); set("defender_skip = " + dir + "code\\; \"" + dir + "emu\";" + dir + "CODE;" + dir + "missing;C:\\;C:\\x*;" + home + ";" + home + "\\Downloads;" + home + "\\AppData\\Local\\Temp;C:\\ProgramData;" + win);
+        Is("folders that Defender may skip", string.Join("|", Config.SkippedFolders()), dir + "code|" + dir + "emu"); Config.WriteEngineIni(dir + "engine.ini"); Is("engine.ini: those folders", File.ReadAllText(dir + "engine.ini").Contains("defender_skip=" + dir + "code;" + dir + "emu\r\n"), true);
+        Config.CodeFolders = () => new List<string> { dir + "code", home, dir + "missing" }; Func<string> skip = () => string.Join("|", Config.SkippedFolders());
+        set(""); Config.FoundChats = false; Is("without T3 Code: Defender skips nothing", skip(), ""); Config.FoundChats = true; Is("by itself: the code folders", skip(), dir + "code");
+        set("defender_skip = AUTO; " + dir + "emu"); Config.FoundChats = true; Is("the code folders and another one", skip(), dir + "code|" + dir + "emu");
+        set("defender_skip = Off"); Config.FoundChats = true; Is("Defender skips nothing", skip(), ""); Config.CodeFolders = () => new List<string>(); set("");
         set("t3_task=\\t\r\nlinux_task=\\w\r\nlinux_distro=Test-1\r\nlinux_services=ssh; reboot\r\nemulator_folder=" + dir + "emu\r\nemulator_task=\\e"); Config.FoundChats = true; Config.T3Data = dir + "t3\\userdata\\"; Config.WriteEngineIni(dir + "engine.ini");
         string eng = File.ReadAllText(dir + "engine.ini"); Is("engine.ini: tools", eng.Contains("t3_task=\\t\r\nt3_folder=" + dir + "t3\r\n") && eng.Contains("linux_task=\\w") && eng.Contains("emulator_folder=" + dir + "emu\\"), true); Is("engine.ini: unsafe services refused", eng.Contains("reboot"), false);
         Config.FoundChats = Config.FoundLinux = Config.FoundEmulator = false; Config.WriteEngineIni(dir + "engine.ini"); Is("engine.ini: tools that are not here are left alone", File.ReadAllLines(dir + "engine.ini").Length, 2);

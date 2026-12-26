@@ -149,6 +149,19 @@ static class T3Data
         sqlite3_finalize(st); return rc == 101;
     }
 
+    // Where the code is: the folder of every project, and the one for worktrees.
+    public static List<string> Folders()
+    {
+        var l = new List<string> { Path.Combine(Path.GetDirectoryName(Config.T3Data.TrimEnd('\\')), "worktrees") }; IntPtr db;
+        if (sqlite3_open_v2(Z(Config.T3Data + "statev2.sqlite"), out db, 1, IntPtr.Zero) == 0)
+        {
+            sqlite3_busy_timeout(db, 2000);
+            if (!Query(db, "SELECT workspace_root FROM projection_projects WHERE deleted_at IS NULL ORDER BY workspace_root", st => l.Add(Text(st, 0)))) Note.Write("the projects of T3 Code could not be read");
+        }
+        if (db != IntPtr.Zero) sqlite3_close(db);
+        return l.Where(x => !x.Contains(";")).ToList();
+    }
+
     // Opens, reads and closes each time, so T3's own database upkeep is never held up.
     public static void Read(Snap s)
     {

@@ -57,6 +57,20 @@ static class Ini
         { Note.Write("this folder is refused, it holds too much: " + root); return ""; }
         return root;
     }
+
+    // Folders that Windows Defender may skip in Work mode, separated by ";". Folders where downloads and other strangers land are refused.
+    public static List<string> SkipFolders(string text)
+    {
+        var l = new List<string>(); string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var never = new[] { Path.Combine(home, "Downloads"), Path.Combine(home, @"AppData\Local\Temp"), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.Startup) };
+        foreach (string part in text.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string root = ""; try { root = SafeRoot(part.Trim().Trim('"')); } catch (Exception e) { Note.Write("defender_skip: " + e.Message); }
+            if (root == "" || never.Any(p => p != "" && (p.TrimEnd('\\') + "\\").StartsWith(root, StringComparison.OrdinalIgnoreCase))) { Note.Write("defender_skip: this folder is not used: " + part); continue; }
+            root = root.TrimEnd('\\'); if (!l.Contains(root, StringComparer.OrdinalIgnoreCase)) l.Add(root);
+        }
+        return l;
+    }
 }
 
 // ---------------------------------------------------------------- state file

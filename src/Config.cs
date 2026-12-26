@@ -44,13 +44,15 @@ static class Config
     public static string LinuxTask = "", LinuxServices = "", GameFolders = "";
     public static int AutoOffMinutes = 30;
     public static bool SavePower = true; public static string WorkPower = "", GamingPower = "";
+    // Folders that Windows Defender skips in Work mode: "auto" stands for the code folders that T3 Code knows, "off" for none.
+    public static string DefenderSkip = "auto"; public static Func<List<string>> CodeFolders = () => new List<string>();
     // Looking through the scheduled tasks takes half a second, so that happens when somebody asks. The dashboard asks early, in the background.
     static Lazy<string> t3Task = new Lazy<string>(() => "");
     public static string T3Task { get { return t3Task.Value; } }
     // T3 Code is only stopped when a scheduled task can start it again.
     public static bool StopsChats { get { return FoundChats && T3Task != ""; } }
 
-    static readonly string[] Keys = { "hide", "theme", "accent", "background", "text", "t3_data", "t3_port", "browser", "editor", "linux_distro", "ci_user", "emulator_folder", "emulator_task", "avd", "adb_port", "adb_device", "relay_process", "t3_task", "linux_task", "linux_services", "auto_off_minutes", "game_folders", "updates", "save_power", "work_power", "gaming_power" };
+    static readonly string[] Keys = { "hide", "theme", "accent", "background", "text", "t3_data", "t3_port", "browser", "editor", "linux_distro", "ci_user", "emulator_folder", "emulator_task", "avd", "adb_port", "adb_device", "relay_process", "t3_task", "linux_task", "linux_services", "auto_off_minutes", "game_folders", "updates", "save_power", "work_power", "gaming_power", "defender_skip" };
     static string Home { get { return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } }
     static string Local { get { return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); } }
 
@@ -78,6 +80,7 @@ static class Config
             SavePower = !get("save_power", "on").Equals("off", StringComparison.OrdinalIgnoreCase);
             Func<string, string> power = key => { string v = get(key, "").ToLowerInvariant(); if (v == "" || v == "silent" || v == "performance" || v == "turbo") return v; Note.Write("config.ini: " + key + " is not known: " + v); return ""; };
             WorkPower = power("work_power"); GamingPower = power("gaming_power");
+            DefenderSkip = get("defender_skip", "auto");
         });
         Part("apps", () => LoadApps(get));
         Note.Write("found: " + Found());
@@ -185,6 +188,16 @@ static class Config
         }
     }
 
+    public static List<string> SkippedFolders()
+    {
+        if (DefenderSkip.Equals("off", StringComparison.OrdinalIgnoreCase)) return new List<string>();
+        var all = new List<string>();
+        foreach (string x in DefenderSkip.Split(';'))
+            if (!x.Trim().Equals("auto", StringComparison.OrdinalIgnoreCase)) all.Add(x);
+            else if (FoundChats) try { all.AddRange(CodeFolders()); } catch (Exception e) { Note.Write("looking for code folders: " + e.Message); }
+        return Ini.SkipFolders(string.Join(";", all));
+    }
+
     // What Gaming mode stops. gaming-mode.ps1 copies this next to the engine, which never reads the user's own files.
     public static void WriteEngineIni(string file)
     {
@@ -193,6 +206,7 @@ static class Config
         if (FoundLinux) { l.Add("stop_linux=1"); l.Add("linux_distro=" + Distro); l.Add("linux_task=" + LinuxTask); l.Add("linux_services=" + LinuxServices); }
         if (FoundEmulator) { l.Add("emulator_task=" + EmulatorTask); l.Add("emulator_folder=" + EmulatorRoot); }
         if (WorkPower != "") l.Add("work_power=" + WorkPower); if (GamingPower != "") l.Add("gaming_power=" + GamingPower);
+        var skip = SkippedFolders(); if (skip.Count > 0) l.Add("defender_skip=" + string.Join(";", skip));
         File.WriteAllLines(file, l);
     }
 }

@@ -59,7 +59,7 @@ try {
     if ($left -and (Get-Phase) -eq 'off') { throw "These tasks could not be turned on again: $left. Nothing was removed." }
     # The graphics card, the services and the power plan go back to how they were.
     try { $svc.GetFolder('\WorkMode').DeleteTask('Save', 0) } catch { } # Work mode may still be open and must not start it again
-    if ((Test-Path "$dir\data\power.txt") -and (Test-Path $engine)) { $p = Start-Process $engine full -Wait -PassThru; if ($p.ExitCode) { throw 'The graphics card could not be turned on again. Restart the PC and try again. Nothing was removed.' } }
+    if ((Test-Path "$dir\data\power.txt") -and (Test-Path $engine)) { $p = Start-Process $engine full -Wait -PassThru; if ($p.ExitCode) { throw 'The graphics card or Windows Defender could not be put back. Restart the PC and try again. Nothing was removed.' } }
     Get-ScheduledTask -TaskPath $folder -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false
     try { $svc.GetFolder('\').DeleteFolder('WorkMode', 0) } catch { }
     if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
@@ -86,5 +86,7 @@ try {
   Write-Line 'Gaming mode is set up. It stops:'
   $stops = @(Get-Content "$dir\engine.ini" | Where-Object { $_ -match '^(t3_task|linux_distro|emulator_folder)=.' } | ForEach-Object { "  $($_ -replace '^t3_task=', 'T3 Code, task ' -replace '^linux_distro=', 'Linux, ' -replace '^emulator_folder=', 'Android emulator, ')" })
   if ($stops) { $stops | ForEach-Object { Write-Line $_ } } else { Write-Line '  nothing. No tools were found that it could stop.' }
+  $skip = @(Get-Content "$dir\engine.ini" | Where-Object { $_ -match '^defender_skip=.' } | ForEach-Object { ($_ -split '=', 2)[1] -split ';' })
+  if ($skip) { Write-Line 'While Work mode or Gaming mode is on, Windows Defender does not scan:'; $skip | ForEach-Object { Write-Line "  $_" } }
   exit 0
 } catch { Write-Line "Gaming mode: $($_.Exception.Message)"; exit 1 }

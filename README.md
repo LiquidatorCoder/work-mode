@@ -90,7 +90,7 @@ If PowerShell says that the file does not exist, run the [install command](#inst
 - **Something did not start again?** Choose **Repair: start all work tools** in the same menu.
 - **Remove it:** run the same command with `-Remove` at the end.
 
-Run the command again after you change a setting for T3 Code, Linux, the emulator, `work_power` or `gaming_power`. If an update changed Gaming mode, the menu shows **Update Gaming mode**.
+Run the command again after you change a setting for T3 Code, Linux, the emulator, `work_power`, `gaming_power` or `defender_skip`. If an update changed Gaming mode, the menu shows **Update Gaming mode**.
 
 ### Saving battery
 
@@ -116,6 +116,24 @@ The graphics card stays on while it is needed. Right-click the icon next to the 
 > While the card is off, a screen on its port stays black. Turn off **Save battery in Work mode** in the **Customise** panel or in the menu of the icon first.
 
 Nothing is changed while a game runs. Quitting Work mode or turning the switch off puts everything back as it was.
+
+### Less work for Windows Defender
+
+Windows does not let a program pause Defender while Tamper Protection is on. Instead, with Gaming mode set up, Defender skips your code in Work mode and in Gaming mode: the folder of every T3 Code project and T3 Code's worktrees. The setup lists them.
+
+Defender scans them again when you quit Work mode or turn off **Save battery in Work mode**. If you do that during Gaming mode, or after a crash or power loss, they stay skipped until Work mode runs without Gaming mode and you quit it or turn the switch off there.
+
+> [!WARNING]
+> A virus in a skipped folder is not found, for example in a package that a build downloads.
+
+To add folders or turn this off, set `defender_skip` in [`config.ini`](#settings). Run the Gaming mode command again after that, and after you add a project to T3 Code:
+
+```ini
+; your code and one more folder. "off" skips nothing
+defender_skip = auto; %USERPROFILE%\.gradle
+```
+
+Your user folder, Downloads, Desktop, Documents, the main Temp folder and Windows itself are refused.
 
 ## Settings
 
@@ -178,6 +196,7 @@ For [Gaming mode](#gaming-mode):
 | `game_folders` | More folders with games, separated by `;` | Steam and Epic |
 | `work_power` | ASUS power mode in Work mode: `silent`, `performance` or `turbo` | `silent` |
 | `gaming_power` | ASUS power mode in Gaming mode | `performance` |
+| `defender_skip` | Folders that Windows Defender [skips in Work mode and Gaming mode](#less-work-for-windows-defender), separated by `;`. `auto` is your code, `off` is nothing | `auto` |
 
 With `emulator_task`, the installer asks for admin rights once, so that you may start and stop that task. You can also run `allow-emulator-task.ps1` from the same folder later.
 
