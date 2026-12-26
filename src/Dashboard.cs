@@ -105,7 +105,7 @@ partial class Dashboard : Form
             Bounds = Area; Show(); ToFront(); front = true; Invalidate(); return;
         }
         Bounds = Area; Show(); WindowState = FormWindowState.Normal; ToFront(); front = true;
-        mode = Mode.Work; wake.Set(); tray.Visible = false; Refresh();
+        mode = Mode.Work; wake.Set(); tray.Visible = false; Refresh(); ReadMenu(); // so the drawer and the search have the apps at once
         if (!DesktopShell.IsOpen) { Keys_(true); EnsureGuard(); return; }
         string wait = DesktopShell.Wait; closeLater = wait != null;
         if (closeLater) { Say(wait, false); return; } // Tick tries again
@@ -234,7 +234,7 @@ partial class Dashboard : Form
         {
             switching = false;
             if (!ok) { Say("The desktop did not open. Press Ctrl+Shift+Esc, then run explorer.exe from Task Manager.", true); return; }
-            mode = to; tray.Visible = true; Hide(); front = false; ask = null; tuning = false;
+            mode = to; tray.Visible = true; Hide(); front = false; ask = null; tuning = false; drawer = false; find = null;
             lock (this) if (phone != null) { phone.Dispose(); phone = null; }
             GC.Collect(); if (then != null) then();
         });
@@ -266,7 +266,7 @@ partial class Dashboard : Form
             nextLook = DateTime.UtcNow.AddHours(1); fetching = true;
             Later(() => Updater.Fetch(), ok => fetching = false); return;
         }
-        if (Updater.Staged == null || ask != null || tuning || emuBusy || closeLater || wanted != null) return;
+        if (Updater.Staged == null || ask != null || tuning || drawer || find != null || emuBusy || closeLater || wanted != null) return;
         bool work = mode == Mode.Work; if (work && front && Requests == null && IdleMs < 30000) return; // somebody is using this screen
         InstallUpdate();
     }
@@ -583,14 +583,17 @@ partial class Dashboard : Form
         if (e.Button == MouseButtons.Left && h != null && h.Id == "volume") { Sound.Set((e.X - h.R.X) / h.R.Width); Peek(); }
         else if (e.Button == MouseButtons.Left && h != null && h.Go != null) h.Go();
         else if (h == null && find != null && ask == null) FindClose();
+        else if (h == null && drawer && ask == null) Drawer(false);
         else if (h == null && tuning && ask == null && e.X < ClientSize.Width - TuneWidth * k) Tune(false);
     }
     protected override void OnMouseWheel(MouseEventArgs e)
     {
+        if (drawer && ask == null) { DrawerScroll(e.Delta > 0 ? -2 : 2); return; }
         Hit h = At(e.Location); if (h != null && h.Id == "volume") { Sound.Set(snap.Volume + (e.Delta > 0 ? 0.04f : -0.04f)); Peek(); }
     }
     protected override bool ProcessCmdKey(ref Message m, Keys key)
     {
+        if (drawer && ask == null && DrawerKey(key)) return true;
         if (find != null && ask == null) return FindKey(key) || base.ProcessCmdKey(ref m, key);
         if (key == Keys.Escape && welcome) { Quit(); return true; }
         if (key == Keys.Escape && tuning && ask == null) { Tune(false); return true; }
@@ -601,7 +604,7 @@ partial class Dashboard : Form
             int i = l.FindIndex(h => h.Id == focus); i = key == Keys.Tab ? (i + 1) % l.Count : (i <= 0 ? l.Count : i) - 1;
             focus = l[i].Id; Invalidate(); return true;
         }
-        if (key == Keys.Enter && focus == "" && ask == null && !tuning && !welcome) { Chat c = Config.HasChats ? snap.Chats.FirstOrDefault(q => q.NeedsYou) : null; if (c != null) OpenChat(c); return true; }
+        if (key == Keys.Enter && focus == "" && ask == null && !tuning && !drawer && !welcome) { Chat c = Config.HasChats ? snap.Chats.FirstOrDefault(q => q.NeedsYou) : null; if (c != null) OpenChat(c); return true; }
         if (key == Keys.Enter || key == Keys.Space) { Hit h = hits.LastOrDefault(q => q.Id == focus && q.Go != null); if (h != null) h.Go(); return true; }
         return base.ProcessCmdKey(ref m, key);
     }
@@ -864,6 +867,7 @@ partial class Dashboard : Form
             var e = new Dashboard { snap = new Snap(), welcome = scene == "welcome", tuning = scene.StartsWith("demo-customise"), demo = true }; Demo(scene, e.snap);
             var rn = new Random(4); double c = 23; for (int i = 0; i < 90; i++) { c = Math.Max(6, Math.Min(70, c + rn.Next(-7, 8))); Push(e.cpu, c); Push(e.ram, 54 + i * 0.03); Push(e.disk, rn.Next(10) > 7 ? rn.Next(5, 40) : 2); }
             if (scene == "demo-find") e.find = "s"; if (scene == "demo-hover") e.hover = "chat/1"; if (scene == "demo-power") e.PowerMenu();
+            if (scene == "demo-apps") { e.drawer = true; menu = "Calculator|Calendar|Camera|Clock|Docker Desktop|Figma|Firefox|Git Bash|GIMP|Inkscape|Notepad|Obsidian|Paint|Photos|Postman|PowerShell|Snipping Tool|Spotify|Steam|Terminal|VLC media player|Voice Recorder|Weather|WinRAR|Zoom".Split('|').Select(t => new Found { Id = "f" + t, Title = t, Kind = "App", Icon = "\uE71D" }).ToList(); }
             if (e.welcome) e.focus = "start"; Save(e, file, w, h); return;
         }
         var d = new Dashboard(); var s = new Snap(); var m = new Meter(); m.Processes(); Thread.Sleep(900); m.Totals(s); s.Apps = m.Processes(); T3Data.Read(s); if (Config.HasLimits) s.Limits = Limits.Read(LimitsDir); Sound.Read(s); Device(s); s.Windows = OpenWindows.List();
@@ -880,7 +884,7 @@ partial class Dashboard : Form
             for (int i = 0; i < 7; i++) s.Jobs.Add(new Job { Name = "Integration tests on every device (" + i + ", release)", Repo = "project-" + i, Step = "Run a step with a long name that does not fit", Since = DateTime.UtcNow.AddMinutes(-i * 33) });
             s.Remote = true; s.EmulatorApp = "com.example.averylongpackagename.development.debug"; d.Say("The Windows desktop is still running behind this screen.", true);
         }
-        d.snap = s; if (scene == "ask") d.GamingOn(); if (scene == "hover") { d.hover = "aFiles"; d.focus = "game"; } if (scene == "find") { d.ReadMenu(); Thread.Sleep(1500); d.find = "ed"; }
+        d.snap = s; if (scene == "ask") d.GamingOn(); if (scene == "hover") { d.hover = "aFiles"; d.focus = "game"; } if (scene == "find") { d.ReadMenu(); Thread.Sleep(1500); d.find = "ed"; } if (scene == "apps") { d.ReadMenu(); for (int i = 0; i < 100 && menu.Count == 0; i++) Thread.Sleep(100); d.drawer = true; foreach (Found f in menu.OrderBy(q => q.Title).Take(44)) try { LoadPicture(f.Link); } catch (Exception) { } }
         Save(d, file, w, h);
     }
     static void Save(Dashboard d, string file, int w, int h)

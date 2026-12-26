@@ -15,7 +15,7 @@ partial class Dashboard
     static volatile List<Found> menu = new List<Found>(); static DateTime menuAt; static readonly Dictionary<string, Bitmap> pictures = new Dictionary<string, Bitmap>();
     const int FindRows = 8;
 
-    void Find(string text) { if (find == null) ReadMenu(); find = text; findAt = 0; hover = ""; focus = ""; Invalidate(); }
+    void Find(string text) { drawer = false; if (find == null) ReadMenu(); find = text; findAt = 0; hover = ""; focus = ""; Invalidate(); }
     void FindClose() { find = null; hover = ""; Invalidate(); }
 
     // The shortcuts of the Start menu. Read again when they are older than five minutes.
@@ -24,10 +24,11 @@ partial class Dashboard
         if (demo || (DateTime.UtcNow - menuAt).TotalMinutes < 5) return; menuAt = DateTime.UtcNow;
         Later(() =>
         {
-            var l = new List<Found>();
+            var l = new List<Found>(); dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
             foreach (var root in new[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonPrograms }) foreach (string f in Links(Environment.GetFolderPath(root)))
             {
-                string name = Path.GetFileNameWithoutExtension(f); if (Regex.IsMatch(name, @"\b(uninstall|readme|release notes|license|website|manual|documentation|help)\b", RegexOptions.IgnoreCase) || l.Any(x => x.Title.Equals(name, StringComparison.OrdinalIgnoreCase))) continue;
+                string name = Path.GetFileNameWithoutExtension(f); if (Regex.IsMatch(name, @"\b(uninstall|readme|release notes|license|website|manual|documentation|help|updater|error reporter)\b", RegexOptions.IgnoreCase) || l.Any(x => x.Title.Equals(name, StringComparison.OrdinalIgnoreCase))) continue;
+                string target = ""; try { target = shell.CreateShortcut(f).TargetPath ?? ""; } catch (Exception) { } if (Regex.IsMatch(target, @"\.(url|html?|txt|pdf|chm|rtf|md|docx?|ini|cfg)$", RegexOptions.IgnoreCase)) continue; // a page to read, not an app
                 l.Add(new Found { Id = "f" + f, Title = name, Kind = "App", Icon = "\uE71D", Link = f });
             }
             menu = l; return true;
@@ -73,7 +74,13 @@ partial class Dashboard
     {
         if (f.Picture != null || f.Link == null) return f.Picture; string link = f.Link;
         lock (pictures) { Bitmap b; if (pictures.TryGetValue(link, out b)) return b; pictures[link] = null; }
-        Later(() => { string from = IconFile(link); if (from == "") return false; using (Icon i = Icon.ExtractAssociatedIcon(from)) { Bitmap b = i.ToBitmap(); lock (pictures) pictures[link] = b; } return true; }, ok => { if (ok) Invalidate(); }); return null;
+        Later(() => LoadPicture(link), ok => { if (ok) Invalidate(); }); return null;
+    }
+    // For an app without a picture of its own.
+    void Letter(string name, float x, float y, float size) { Fill(ButtonHot, x, y, size, size, 7); Middle(name.Substring(0, 1).ToUpper(), F(BodyBold, size * 0.52f), Soft, x + size / 2, y + size * 0.15f, size); }
+    static bool LoadPicture(string link)
+    {
+        string from = IconFile(link); if (from == "") return false; using (Icon i = Icon.ExtractAssociatedIcon(from)) { Bitmap b = i.ToBitmap(); lock (pictures) pictures[link] = b; } return true;
     }
 
     // Windows gives a shortcut itself only the picture of an empty page, so the picture comes from the program it opens. Empty when there is none.
@@ -94,11 +101,53 @@ partial class Dashboard
         for (int i = 0; i < l.Count; i++, y += row)
         {
             Found q = l[i]; bool on = i == findAt; if (on) Fill(Button_, x + 10, y, w - 20, row - 4, 12); Bitmap pic = Picture(q);
-            if (pic != null) g.DrawImage(pic, (x + 28) * k, (y + 14) * k, 26 * k, 26 * k); else T(q.Icon, F(Icons, 22), on ? Ink : Dim, x + 30, y + 16);
+            if (pic != null) g.DrawImage(pic, (x + 28) * k, (y + 14) * k, 26 * k, 26 * k); else if (q.Link != null) Letter(q.Title, x + 28, y + 14, 26); else T(q.Icon, F(Icons, 22), on ? Ink : Dim, x + 30, y + 16);
             float kw = Math.Min(230, Width_(q.Kind, F(Body, 16)) + 1); T(q.Title, F(on ? BodyBold : Body, 19), on ? Ink : Soft, x + 72, y + 14, w - 72 - kw - 60); T(q.Kind, F(Body, 16), q.Kind == "Needs your answer" ? Amber : Dim, x + w - 28 - kw, y + 17, kw); Tap(q.Id, x + 10, y, w - 20, row - 4, () => Open_(q));
         }
         if (l.Count == 0) y += row; T("\u2191\u2193 Move    Enter Open    Esc Close", F(Body, 15), Dim, x + 28, y + 12);
     }
+
+    // ---------------------------------------------------------------- the drawer: every app, over the button that opens it
+
+    bool drawer; int drawerRow, drawerMax, drawerSeen = 6; float drawerTop; const int DrawerColumns = 4; // it opens below the CPU, memory and disk, so those stay in view
+    void Drawer(bool open) { drawer = open; drawerRow = 0; hover = ""; focus = ""; if (open) ReadMenu(); Invalidate(); }
+    void DrawerScroll(int rows) { int to = Math.Max(0, Math.Min(drawerMax, drawerRow + rows)); if (to != drawerRow) { drawerRow = to; hover = ""; Invalidate(); } }
+
+    void DrawerPart(float x, float bottom)
+    {
+        List<Shortcut> main = Apps_(); List<Found> all = menu.OrderBy(f => f.Title, StringComparer.CurrentCultureIgnoreCase).ToList(); int rows = Math.Max(1, (all.Count + DrawerColumns - 1) / DrawerColumns), seen = Math.Min(rows, drawerSeen = Math.Max(4, Math.Min(10, (int)((bottom - 14 - drawerTop - 246) / 48)))); drawerMax = rows - seen; drawerRow = Math.Min(drawerRow, drawerMax);
+        const float pad = 24, cell = 270, row = 48, tile = 104; float w = pad * 2 + cell * DrawerColumns + 12, h = pad + 34 + tile + 22 + 38 + seen * row + pad, y = bottom - 14 - h;
+        using (var b = new SolidBrush(Color.FromArgb(Look.Now.Light ? 70 : 130, 6, 7, 9))) g.FillRectangle(b, 0, (drawerTop - Gap / 2) * k, clip.Right + 1, (bottom - 7 - drawerTop + Gap / 2) * k);
+        hits.RemoveAll(q => q.Id != "apps"); Fill(Panel, x, y, w, h, 20); Outline(Button_, x, y, w, h, 20, 1);
+
+        float cy = y + pad, tw = (w - 2 * pad + 10) / main.Count; T("Pinned", F(BodyBold, 18), Dim, x + pad, cy - 4);
+        bool on = hover == "search"; Fill(on ? ButtonHot : Button_, x + w - pad - 320, cy - 12, 320, 36, 10); T("\uE721", F(Icons, 15), Dim, x + w - pad - 306, cy - 1); T("Type to search", F(Body, 16), on ? Ink : Dim, x + w - pad - 280, cy - 5); cy += 34;
+        for (int i = 0; i < main.Count; i++)
+        {
+            Shortcut s = main[i]; string id = "m" + s.Name; bool hot = hover == id; float cx = x + pad + i * tw; Fill(hot ? ButtonHot : Button_, cx, cy, tw - 10, tile, 14);
+            float mid = cx + (tw - 10) / 2; Middle(s.Icon, F(Icons, 32), Ink, mid, cy + 20, tw); Middle(s.Name, F(BodyBold, 17), Ink, mid, cy + 66, tw - 12); Tap(id, cx, cy, tw - 10, tile, () => { Drawer(false); s.Go(); });
+        }
+        cy += tile + 22; float sy = y + pad; T("All apps", F(BodyBold, 18), Dim, x + pad, cy); cy += 38; if (all.Count == 0) T("Looking for your apps...", F(Body, 18), Dim, x + pad, cy + 10);
+        for (int i = drawerRow * DrawerColumns; i < Math.Min(all.Count, (drawerRow + seen) * DrawerColumns); i++)
+        {
+            Found f = all[i]; float cx = x + pad + i % DrawerColumns * cell, ry = cy + (i / DrawerColumns - drawerRow) * row; bool hot = hover == f.Id; string link = f.Link, name = f.Title; if (hot) Fill(Button_, cx - 8, ry, cell - 6, row - 4, 10); Bitmap pic = Picture(f);
+            if (pic != null) g.DrawImage(pic, cx * k, (ry + 8) * k, 28 * k, 28 * k); else Letter(f.Title, cx, ry + 8, 28); T(name, F(Body, 17), hot ? Ink : Soft, cx + 42, ry + 10, cell - 64); Tap(f.Id, cx - 8, ry, cell - 6, row - 4, () => { Drawer(false); Launch(name, link, ""); });
+        }
+        Tap("search", x + w - pad - 320, sy - 12, 320, 36, () => Find(""));
+        if (drawerMax > 0) { float bh = seen * row - 4, th = Math.Max(40, bh * seen / rows); Fill(Button_, x + w - 16, cy, 5, bh, 2.5f); Fill(Dim, x + w - 16, cy + (bh - th) * drawerRow / drawerMax, 5, th, 2.5f); }
+    }
+    // The arrow keys move the frame that Tab moves too.
+    bool DrawerKey(Keys key)
+    {
+        if (key == Keys.Escape) { Drawer(false); focus = "apps"; return true; } if (key == Keys.PageDown || key == Keys.PageUp) { focus = ""; DrawerScroll(key == Keys.PageDown ? drawerSeen : -drawerSeen); return true; }
+        int step = key == Keys.Right ? 1 : key == Keys.Left ? -1 : key == Keys.Down ? DrawerColumns : key == Keys.Up ? -DrawerColumns : 0; if (step == 0) return false;
+        var l = hits.Where(q => q.Go != null && q.Id != "apps" && q.Id != "search").ToList(); if (l.Count == 0) return true; int tools = l.Count(q => q.Id[0] == 'm'), at = l.FindIndex(q => q.Id == focus), to = at < 0 ? 0 : at + step;
+        if (at >= 0 && at < tools && step == DrawerColumns) to = tools + Math.Min(at * DrawerColumns / tools, l.Count - tools - 1); else if (at >= tools && to < tools && step == -DrawerColumns) { if (drawerRow > 0) { DrawerScroll(-1); return true; } to = Math.Min(tools - 1, (at - tools) * tools / DrawerColumns); }
+        if (to >= l.Count) { if (drawerRow == drawerMax) return true; string under = Below(tools, at, step); DrawerScroll(1); focus = under; return true; }
+        focus = l[Math.Max(0, to)].Id; Invalidate(); return true;
+    }
+    // The app below or after the one that has the frame, one row further down than what is on the screen.
+    string Below(int tools, int at, int step) { var a = menu.OrderBy(f => f.Title, StringComparer.CurrentCultureIgnoreCase).ToList(); return a[Math.Min(a.Count - 1, drawerRow * DrawerColumns + at - tools + step)].Id; }
 
     // Returns true when the key was used.
     bool FindKey(Keys key)

@@ -26,9 +26,9 @@ The taskbar, Start menu and Explorer close while Work mode is open. Your other a
 | **A headline** | One sentence that says if anything needs you, and one for what is running |
 | **Chats** | Running [T3 Code](https://t3.codes) chats on a time line, and which of them need your answer. Click one to open it |
 | **Search** | Start typing to open any window, chat or app from the Start menu |
-| **Your PC at a glance** | What fills your memory, how busy the processor and disk are, and which app is behind it |
+| **Your PC at a glance** | CPU, memory and disk in large numbers, and which apps are behind them |
 | **Open windows** | Switch to any window, or close it |
-| **App buttons** | Browser, terminal, editor, files, Task Manager and Windows Settings |
+| **Apps** | One button opens a drawer with your browser, terminal, editor, files, Task Manager and Windows Settings, and every app from the Start menu |
 | **Weekly usage** | How much of its weekly limit each AI account in T3 Code has left, such as Claude, Codex or Antigravity, and when it resets. The mark below a bar shows how much would be left at an even pace |
 | **Linux** | Whether WSL is running, and how much memory it uses. With `ci_user` set, also every job that GitHub Actions runners in it are running, on the same time line |
 | **Android emulator** | An on/off switch, and its live screen while it runs |
