@@ -26,7 +26,7 @@ try {
 
   Start-ScheduledTask -TaskName 'WMTest-emu'; Assert 'stand-in runs' (Wait-For { (& $dummy) -eq 1 })
   Start-ScheduledTask -TaskPath '\WorkMode\' -TaskName On; Assert 'on' (Wait-For { Get-State 'phase=on' })
-  Assert 'Defender scans it in Gaming mode' (-not (& $skips))
+  Assert 'Defender still skips it in Gaming mode' (& $skips)
   Assert 'Gaming mode has full power' ((Test-Power 'mode=game') -and (& $plan) -ne $mine)
   Start-Sleep 2; $x = Get-ScheduledTask -TaskName 'WMTest-emu'; "programs: $(& $dummy), task: $($x.State), enabled: $($x.Settings.Enabled)"; Get-CimInstance Win32_Process -Filter "Name='adb.exe'" | Format-List ProcessId, ParentProcessId, CreationDate, ExecutablePath, CommandLine, ThreadCount
   Assert 'the stand-in was stopped' ((& $dummy) -eq 0); Assert 'and stays off' ((Get-ScheduledTask -TaskName 'WMTest-emu').State -eq 'Disabled')
@@ -40,7 +40,8 @@ try {
   Remove-Item "$dir\data\state.txt.bak" -ErrorAction SilentlyContinue
 
   Start-ScheduledTask -TaskPath '\WorkMode\' -TaskName On; $null = Wait-For { Get-State 'phase=on' }
-  Assert 'removed while on' ((Invoke-Setup -Remove) -eq 0); Assert 'its task is on again after that' ((Get-ScheduledTask -TaskName 'WMTest-emu').State -eq 'Ready')
+  $own = ((Get-Content "$dir\engine.ini") -match '^defender_skip=' -replace '^defender_skip=')[0]
+  Assert 'removed while on' ((Invoke-Setup -Remove) -eq 0); Assert 'Defender scans the folder after that' ((Get-MpPreference).ExclusionPath -notcontains $own); Assert 'its task is on again after that' ((Get-ScheduledTask -TaskName 'WMTest-emu').State -eq 'Ready')
   Assert 'the old plan is back' ((& $plan) -eq $before -and -not ((powercfg /list) -match $mine))
   Assert 'nothing is left' (-not (Test-Path $dir) -and -not (Get-ScheduledTask -TaskPath '\WorkMode\' -ErrorAction SilentlyContinue))
 } finally {

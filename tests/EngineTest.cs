@@ -152,10 +152,13 @@ static class EngineTest
         Func<string> now = () => string.Join(";", skipped); EngineConfig.DefenderSkip = new List<string> { @"C:\OWN", @"C:\a", @"C:\b" };
         Saver.Save(); Saver.Save(); Check("Defender skips the folders, once", now() == @"C:\own;C:\a;C:\b" && PowerState.Load(dir).Skipped.Count == 2);
         EngineConfig.DefenderSkip.Remove(@"C:\b"); Saver.Save(); Check("a folder taken out of the settings is scanned again", now() == @"C:\own;C:\a");
-        stuck = true; Check("Defender does not answer: reported and kept", Saver.Restore(true).Count == 1 && PowerState.Load(dir).Skipped.Count == 1); stuck = false;
-        Check("a game: everything is scanned, except the user's own", Saver.Restore(true).Count == 0 && now() == @"C:\own" && PowerState.Load(dir).Skipped.Count == 0);
-        Saver.Save(); Check("quitting: the same", now() == @"C:\own;C:\a" && Saver.Full() == 0 && now() == @"C:\own" && normal());
+        Check("a game: the folders stay skipped", Saver.Restore(true).Count == 0 && now() == @"C:\own;C:\a" && PowerState.Load(dir).Skipped.Count == 1);
+        Saver.Save(); Check("and after the game", now() == @"C:\own;C:\a" && PowerState.Load(dir).Skipped.Count == 1);
+        stuck = true; Check("Defender does not answer: reported and kept", Saver.Restore(false).Count == 1 && PowerState.Load(dir).Skipped.Count == 1); stuck = false;
+        Check("quitting: everything is scanned, except the user's own", Saver.Full() == 0 && now() == @"C:\own" && normal());
         EngineConfig.DefenderSkip = new List<string> { @"C:\a" }; Saver.Save(); foreach (string f in new[] { "", ".bak" }) File.WriteAllText(PowerState.PathOf(dir) + f, "garbage");
+        Check("a damaged file and a game: still known as ours", Saver.Restore(true).Count == 0 && now() == @"C:\own;C:\a" && PowerState.Load(dir).Skipped.Count == 1);
+        foreach (string f in new[] { "", ".bak" }) File.WriteAllText(PowerState.PathOf(dir) + f, "garbage");
         Check("a damaged file: the folders are scanned again", Saver.Full() == 0 && now() == @"C:\own");
         EngineConfig.DefenderSkip = new List<string>(); plan = "mine"; fw[Asus.PowerMode] = 1; made = false; on.IntersectWith(new[] { "ArmouryCrateService", "GamingServices", "NVDisplay.ContainerLocalSystem", "Other" }); PowerState.Delete(dir);
 

@@ -119,9 +119,9 @@ Nothing is changed while a game runs. Quitting Work mode or turning the switch o
 
 ### Less work for Windows Defender
 
-Windows does not let a program pause Defender while Tamper Protection is on. Instead, with Gaming mode set up, Defender skips your code while Work mode saves battery: the folder of every T3 Code project and T3 Code's worktrees. The setup lists them.
+Windows does not let a program pause Defender while Tamper Protection is on. Instead, with Gaming mode set up, Defender skips your code in Work mode and in Gaming mode: the folder of every T3 Code project and T3 Code's worktrees. The setup lists them.
 
-Defender scans them again in Gaming mode, when you quit Work mode and when **Save battery in Work mode** is off. After a crash or power loss they stay skipped until Work mode runs again.
+Defender scans them again when you quit Work mode or turn off **Save battery in Work mode**. If you do that during Gaming mode, or after a crash or power loss, they stay skipped until Work mode runs without Gaming mode and you quit it or turn the switch off there.
 
 > [!WARNING]
 > A virus in a skipped folder is not found, for example in a package that a build downloads.
@@ -196,7 +196,7 @@ For [Gaming mode](#gaming-mode):
 | `game_folders` | More folders with games, separated by `;` | Steam and Epic |
 | `work_power` | ASUS power mode in Work mode: `silent`, `performance` or `turbo` | `silent` |
 | `gaming_power` | ASUS power mode in Gaming mode | `performance` |
-| `defender_skip` | Folders that Windows Defender [skips in Work mode](#less-work-for-windows-defender), separated by `;`. `auto` is your code, `off` is nothing | `auto` |
+| `defender_skip` | Folders that Windows Defender [skips in Work mode and Gaming mode](#less-work-for-windows-defender), separated by `;`. `auto` is your code, `off` is nothing | `auto` |
 
 With `emulator_task`, the installer asks for admin rights once, so that you may start and stop that task. You can also run `allow-emulator-task.ps1` from the same folder later.
 

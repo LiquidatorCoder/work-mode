@@ -155,8 +155,9 @@ static class Saver
         var problems = new List<string>(); PowerState p = PowerState.Load(EngineConfig.DataDir);
         if (p.Mode == PowerState.None && !p.Damaged) return problems;
         Note.Write("full power, " + (game ? "for a game" : "as before") + (p.Damaged ? ", the power state file is damaged" : ""));
-        // Without a readable list, all folders in the settings are scanned again: too much protection is better than too little.
-        foreach (string f in (p.Damaged ? EngineConfig.DefenderSkip : p.Skipped).ToList()) if (!Unskip(p, f)) problems.Add("Windows Defender still skips " + f);
+        // Without a readable list, all folders in the settings count as ours. A game keeps them skipped, so Defender has less to do.
+        if (p.Damaged) p.Skipped = EngineConfig.DefenderSkip.ToList();
+        if (!game) foreach (string f in p.Skipped.ToList()) if (!Unskip(p, f)) problems.Add("Windows Defender still skips " + f);
         if (Hw.Get(Asus.GpuOff) == 1)
         {
             bool ok = false; Try("graphics card", () => ok = Hw.Set(Asus.GpuOff, 0));
@@ -186,7 +187,7 @@ static class Saver
     {
         PowerState p = PowerState.Load(EngineConfig.DataDir); int off = Hw.Get(Asus.GpuOff); string why = Hw.GpuBlocker();
         return "\r\nTo save power, Work mode stops these services and ON starts them again:\r\n" + string.Concat(Services.Where(s => Hw.Runs(s) || p.Services.Contains(s)).Select(s => "  " + s + (p.Services.Contains(s) ? "  (stopped now)" : "") + "\r\n")) +
-            (EngineConfig.DefenderSkip.Count == 0 ? "" : "Windows Defender skips these folders in Work mode, and ON lets it scan them again:\r\n" + string.Concat(EngineConfig.DefenderSkip.Select(f => "  " + f + (p.Skipped.Contains(f, StringComparer.OrdinalIgnoreCase) ? "  (skipped now)" : "") + "\r\n"))) +
+            (EngineConfig.DefenderSkip.Count == 0 ? "" : "Windows Defender skips these folders in Work mode and Gaming mode, until you quit Work mode:\r\n" + string.Concat(EngineConfig.DefenderSkip.Select(f => "  " + f + (p.Skipped.Contains(f, StringComparer.OrdinalIgnoreCase) ? "  (skipped now)" : "") + "\r\n"))) +
             "Graphics card: " + (off == 1 ? "off now, ON turns it on" : why == "" ? "Work mode turns it off" : "stays on: " + why) + "\r\n" +
             "Power plan now: " + Hw.Plan() + (Hw.Plan() == Hw.WorkPlan ? " (Work mode)" : "") + ", ASUS power mode now: " + Hw.Get(Asus.PowerMode);
     }

@@ -87,6 +87,6 @@ try {
   $stops = @(Get-Content "$dir\engine.ini" | Where-Object { $_ -match '^(t3_task|linux_distro|emulator_folder)=.' } | ForEach-Object { "  $($_ -replace '^t3_task=', 'T3 Code, task ' -replace '^linux_distro=', 'Linux, ' -replace '^emulator_folder=', 'Android emulator, ')" })
   if ($stops) { $stops | ForEach-Object { Write-Line $_ } } else { Write-Line '  nothing. No tools were found that it could stop.' }
   $skip = @(Get-Content "$dir\engine.ini" | Where-Object { $_ -match '^defender_skip=.' } | ForEach-Object { ($_ -split '=', 2)[1] -split ';' })
-  if ($skip) { Write-Line 'In Work mode, Windows Defender does not scan:'; $skip | ForEach-Object { Write-Line "  $_" } }
+  if ($skip) { Write-Line 'While Work mode or Gaming mode is on, Windows Defender does not scan:'; $skip | ForEach-Object { Write-Line "  $_" } }
   exit 0
 } catch { Write-Line "Gaming mode: $($_.Exception.Message)"; exit 1 }
