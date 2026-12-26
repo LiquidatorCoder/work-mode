@@ -138,6 +138,15 @@ defender_skip = auto; %USERPROFILE%\.gradle
 
 Your user folder, Downloads, Desktop, Documents, the main Temp folder and Windows itself are refused.
 
+## Getting memory back
+
+Linux and Windows Defender keep memory that they no longer use. While its screen is on, also behind other windows, Work mode gets it back:
+
+- **Linux**, when it holds more than 1.5 GB: empties its file cache and tidies its memory, at most every 10 minutes and only while Linux has little to do. Programs in Linux keep running.
+- **Windows Defender**, when it holds more than 800 MB: looks for new virus definitions, at most every 3 hours and not on battery. Defender lets go of old memory when it loads new ones. If there are none, nothing changes until the next look.
+
+To turn this off, set `free_memory = off` in [`config.ini`](#settings).
+
 ## Settings
 
 Click **Customise** in the bottom bar to:
@@ -186,6 +195,7 @@ editor = C:\Program Files\Sublime Text\sublime_text.exe
 | `adb_port` | Port of the adb server | `5037` |
 | `adb_device` | Name of the emulator in adb | `emulator-5554` |
 | `updates` | `off` stops the automatic updates. **Check for updates** still works | `on` |
+| `free_memory` | `off` stops Work mode from [getting unused memory back](#getting-memory-back) from Linux and Windows Defender | `on` |
 | `save_power` | `off` stops [saving battery](#saving-battery) in Work mode | `on` |
 | `relay_process` | Program that runs while another computer uses the emulator | not used |
 

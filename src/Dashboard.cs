@@ -426,6 +426,7 @@ partial class Dashboard : Form
                     x.EmulatorBytes = q == null ? 0 : q.Bytes; x.Linux = l != null; x.LinuxBytes = l == null ? 0 : l.Bytes; x.Remote = Config.RelayProcess != "" && f(Config.RelayProcess) != null;
                     if (q == null) { x.Emulator = Emu.Off; x.EmulatorApp = ""; badSince = DateTime.MinValue; emuSeen = DateTime.MinValue; Phone(null); }
                     else if (emuSeen == DateTime.MinValue) emuSeen = DateTime.Now;
+                    AppUse d = f("MsMpEng"); if (Requests == null) Memory.Step(x.LinuxBytes, d == null ? 0 : d.Bytes, OnBattery);
                 });
                 // Android and Linux can take seconds to answer, so they are asked on the side. Their answers go in here.
                 if (phoneAsk != null && phoneAsk.IsCompleted) { var a = phoneAsk; phoneAsk = null; if (Config.HasEmulator && x.EmulatorBytes > 0) Try(() => a.Result(x)); else Phone(null); }
