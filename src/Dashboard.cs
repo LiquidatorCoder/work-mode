@@ -670,16 +670,12 @@ class Dashboard : Form
         }
 
         // The panels below share the room of those that are turned off.
-        // The weekly limits go on top of the right column, or side by side above both columns when that one is full.
-        int lim = Config.HasLimits ? Math.Min(6, snap.Limits.Count) : 0; bool strip = lim > 0 && (!Config.HasChats || mem && wins), list = lim > 0 && !strip;
-        float top = meters ? 448 : 196; if (strip) { top -= meters ? 26 : 0; LimitsStrip(M, top, left - M, lim); top += 114; } ciTight = strip;
-        float h = H - top - 168; bool two = Config.HasChats || snap.Jobs.Count > 0 ? mem || wins || list : mem && wins;
+        float top = meters ? 448 : 196, h = H - top - 168; bool two = Config.HasChats || snap.Jobs.Count > 0 ? mem || wins : mem && wins;
         float split = M + (left - M) * (Config.HasChats ? 0.58f : 0.5f), w1 = two ? split - M - 32 : left - M, x2 = split + 32, w2 = left - split - 32;
         if (Config.HasChats)
         {
             ChatsPart(M, top, w1, h);
-            float used = list ? LimitsPart(x2, top, w2, lim) + 24 : 0;
-            if (mem) used += MemoryPart(x2, top + used, w2, !wins ? Math.Min(10, (int)((h - used - 52) / 40)) : meters ? 3 : 6) + 24;
+            float used = mem ? MemoryPart(x2, top, w2, !wins ? Math.Min(10, (int)((h - 52) / 40)) : meters ? 3 : 6) + 24 : 0;
             if (wins) WindowsPart(x2, top + used, w2, h - used, 40);
         }
         else
@@ -749,8 +745,10 @@ class Dashboard : Form
         {
             Color c = snap.Network == "Offline" ? Red : Ink; float a = Width_(snap.Network, F(BodyBold, 18)); TR(snap.Network, F(BodyBold, 18), c, rx, 84);
             T(snap.Network == "Wired" ? "\uE839" : "\uE701", F(Icons, 20), Dim, rx - a - 32, 86);
-            Tap("net", rx - a - 40, 76, a + 48, 42, () => Settings_("ms-settings:network"));
+            Tap("net", rx - a - 40, 76, a + 48, 42, () => Settings_("ms-settings:network")); rx -= a + 32 + 36;
         }
+        float from = x + Width_("00:00", F(Big, 72)) + 24 + Math.Max(Width_(DateTime.Now.ToString("dddd"), F(BodyBold, 20)), Width_(DateTime.Now.ToString("d MMMM"), F(Body, 20))) + 56;
+        if (Config.HasLimits) LimitsPart(from, rx - 12 - from);
     }
 
     void Gauge(string name, double pct, string big, string sub, Queue<double> past, float x, float y, float w)
@@ -782,7 +780,7 @@ class Dashboard : Form
             T((run > 0 ? run + " running" : "") + (run > 0 && rest > 0 ? ", " : "") + (rest > 0 ? rest + " waiting" : ""), F(Body, 18), Dim, hx, y + 9);
             if (snap.Helpers > 0) TR("+ " + Count(snap.Helpers, "helper agent"), F(Body, 18), Dim, x + w, y + 9);
         }
-        // CI jobs share this space. They get at least 3 rows, or 1 when the weekly limits are above, and the chats move closer together when they would not fit.
+        // CI jobs share this space. They get at least 3 rows, and the chats move closer together when they would not fit.
         float room = h - 50 - 116; int jobs = CiRows(room - Math.Min(n, 3) * 54); room -= CiHeight(jobs);
         bool close = jobs > 0 && n * 54 > room; float cy = y + 50, row = close ? 38 : 54; int fit = Math.Max(1, (int)(room / row));
         if (n == 0) T(!snap.T3Up ? "It normally starts by itself within a few minutes." : snap.ChatsKnown ? "Chats you start from any device show up here." : "This can happen after a T3 Code update.", F(Body, 18), Dim, x, cy);
@@ -813,22 +811,20 @@ class Dashboard : Form
     }
 
     // What the CI runners inside Linux are doing. Left out while no job runs.
-    bool ciTight; // little room: one row is enough, and the button for the next ones goes beside the heading
-    int CiRows(float room) { return Math.Min(snap.Jobs.Count, Math.Max(ciTight ? 1 : 3, (int)((room - CiHead) / CiRow))); }
+    int CiRows(float room) { return Math.Min(snap.Jobs.Count, Math.Max(3, (int)((room - CiHead) / CiRow))); }
     const float CiHead = 58, CiRow = 38;
     static float CiHeight(int rows) { return rows == 0 ? 0 : CiHead + rows * CiRow; }
     void CiPart(float x, float y, float w, int rows)
     {
         int n = snap.Jobs.Count; if (rows == 0) return;
         T(Count(n, "CI job"), F(Big, 28), Ink, x, y + 10);
-        int shown = n > rows ? ciTight ? rows : rows - 1 : n; if (ciPage * shown >= n) ciPage = 0; int from = ciPage * shown, to = Math.Min(n, from + shown); float cy = y + CiHead;
+        int shown = n > rows ? rows - 1 : n; if (ciPage * shown >= n) ciPage = 0; int from = ciPage * shown, to = Math.Min(n, from + shown); float cy = y + CiHead;
         for (int i = from; i < to; i++, cy += CiRow)
         {
             Job j = snap.Jobs[i]; Rule(x, cy, w); Dot(Good, x + 2, cy + 14);
             Row(j.Name, j.Repo + (j.Repo != "" && j.Step != "" ? ", " : "") + j.Step, (DateTime.UtcNow - j.Since).TotalMinutes < 1 ? "under 1 min" : Ago(j.Since), Dim, x, cy, w);
         }
-        if (n > shown && ciTight) { string t = More(n, from, to); float tw = Width_(t, F(Body, 17)); TR(t, F(Body, 17), hover == "ci" ? Ink : Dim, x + w, y + 20); Tap("ci", x + w - tw - 8, y + 14, tw + 16, 34, () => { ciPage++; Invalidate(); }); }
-        else if (n > shown) { cy = y + CiHead + shown * CiRow; Rule(x, cy, w); T(More(n, from, to), F(Body, 17), hover == "ci" ? Ink : Dim, x + 28, cy + 7); Tap("ci", x, cy + 2, w, 34, () => { ciPage++; Invalidate(); }); }
+        if (n > shown) { cy = y + CiHead + shown * CiRow; Rule(x, cy, w); T(More(n, from, to), F(Body, 17), hover == "ci" ? Ink : Dim, x + 28, cy + 7); Tap("ci", x, cy + 2, w, 34, () => { ciPage++; Invalidate(); }); }
     }
 
     // With a CI user, Linux is expected to run all the time. Without one it is fine when it is off.
@@ -837,7 +833,7 @@ class Dashboard : Form
         bool ci = Config.CiUser != "";
         Tool(ci ? "Linux (CI)" : "Linux", !snap.Linux ? ci ? "Stopped" : "Off" : snap.CiJobs > 0 && snap.Jobs.Count == 0 ? "Job running" : (ci && snap.Jobs.Count == 0 ? "Ready, " : "Running, ") + Gb(snap.LinuxBytes), snap.Linux ? Good : ci ? Red : Dim, x, y, w);
     }
-    static string More(int n, int from, int to) { return (from + 1) + (to > from + 1 ? "\u2013" + to : "") + " of " + n + ". Show " + (to >= n ? "the first ones" : "the next ones"); }
+    static string More(int n, int from, int to) { return (from + 1) + "\u2013" + to + " of " + n + ". Show " + (to >= n ? "the first ones" : "the next ones"); }
     void Tool(string name, string state, Color c, float x, float y, float w) { Dot(c, x + 2, y + 8); T(name, F(BodyBold, 18), Ink, x + 24, y, w - 30); T(state, F(Body, 17), Dim, x + 24, y + 26, w - 30); }
 
     // Returns its height.
@@ -868,35 +864,22 @@ class Dashboard : Form
     }
     // Another weekly limit of the same account, only when it is running out.
     static string LimitExtra(Limit l) { return l.Extra == "" || Over(l) || l.ExtraUsed < 75 ? "" : l.Extra + " " + Percent(l.ExtraUsed); }
-    // The number, and the bar below the name. Returns the width of the number.
-    float LimitNumber(Limit l, float x, float y, float w)
+    // Between the date and the network: side by side, in two rows when there are many.
+    void LimitsPart(float x, float w)
     {
-        bool over = Over(l); string t = over ? "Reset" : Percent(l.Used); Font f = F(BodyBold, over ? 18 : 22); TR(t, f, over ? Ink : LimitColor(l.Used, Ink), x + w, over ? y : y - 3);
-        Fill(Line, x, y + 26, w, 6, 3); if (!over && l.Used > 0) Fill(LimitColor(l.Used, Accent), x, y + 26, Math.Max(6, w * (float)l.Used / 100), 6, 3); return Width_(t, f);
+        const float gap = 28, least = 146; int fit = (int)((w + gap) / (least + gap)), n = Math.Min(snap.Limits.Count, Math.Min(6, fit * 2)); if (n <= 0) return;
+        bool two = n > fit; int cols = two ? (n + 1) / 2 : n; float cw = Math.Min(220, (w - (cols - 1) * gap) / cols), y = two ? 50 : 78; int i = 0;
+        T("Weekly usage", F(BodyBold, 16), Dim, x, two ? 24 : 50);
+        foreach (Limit l in LimitOrder(n)) { LimitCell(l, x + i % cols * (cw + gap), y + i / cols * 60, cw); i++; }
     }
-    static Color LimitName(Limit l) { return l.Used >= 100 && !Over(l) ? Dim : Ink; }
-    static Color LimitWhen(Limit l) { return l.Used >= 75 && !Over(l) ? Ink : Dim; }
-    // Returns its height.
-    float LimitsPart(float x, float y, float w, int rows)
+    void LimitCell(Limit l, float x, float y, float w)
     {
-        Font small = F(Body, 16); float rx = x + w - 76, cy = y + 52; T("Weekly usage", F(Big, 28), Ink, x, y); TR("used", small, Dim, x + w, y + 12); TR("resets", small, Dim, rx, y + 12);
-        foreach (Limit l in LimitOrder(rows))
-        {
-            string reset = LimitReset(l), extra = LimitExtra(l); float rw = Width_(reset, small), ew = extra == "" ? 0 : Width_(extra, small) + 12, nw = Math.Min(Width_(l.Name, F(Body, 18)) + 2, w - 76 - rw - 16 - ew);
-            LimitNumber(l, x, cy, w); TR(reset, small, LimitWhen(l), rx, cy + 2); T(l.Name, F(Body, 18), LimitName(l), x, cy, nw);
-            if (extra != "") T(extra, small, LimitColor(l.ExtraUsed, Dim), x + nw + 12, cy + 2); cy += 42;
-        }
-        return 52 + rows * 42;
-    }
-    void LimitsStrip(float x, float y, float w, int n)
-    {
-        T("Weekly usage", F(BodyBold, 18), Dim, x, y); T("and when it resets", F(Body, 15), Dim, x + Width_("Weekly usage", F(BodyBold, 18)) + 10, y + 3); y += 30;
-        int cells = Math.Max(3, n); float gap = 32, cw = (w - (cells - 1) * gap) / cells;
-        foreach (Limit l in LimitOrder(n))
-        {
-            string extra = LimitExtra(l); float ew = extra == "" ? 0 : Width_(extra, F(Body, 15)) + 12;
-            T(l.Name, F(Body, 18), LimitName(l), x, y, cw - LimitNumber(l, x, y, cw) - 12); T(LimitReset(l), F(Body, 15), LimitWhen(l), x, y + 40, cw - ew); if (ew > 0) TR(extra, F(Body, 15), LimitColor(l.ExtraUsed, Dim), x + cw, y + 40); x += cw + gap;
-        }
+        bool over = Over(l), low = l.Used >= 75 && !over; string t = over ? "Reset" : Percent(l.Used), when = LimitReset(l), extra = LimitExtra(l); Font big = F(BodyBold, 18), small = F(Body, 15);
+        T(l.Name, F(Body, 16), l.Used >= 100 && !over ? Dim : Ink, x, y, w);
+        Fill(Line, x, y + 24, w, 5, 2.5f); if (!over && l.Used > 0) Fill(LimitColor(l.Used, Accent), x, y + 24, Math.Max(5, w * (float)l.Used / 100), 5, 2.5f);
+        float nw = Width_(t, big); T(t, big, over ? Ink : LimitColor(l.Used, Ink), x, y + 32);
+        if (extra != "" && nw + Width_(extra, small) + Width_(when, small) + 20 > w) when = when.Split(' ')[0]; // only the day
+        TR(when, small, low ? Ink : Dim, x + w, y + 35); if (extra != "") T(extra, small, LimitColor(l.ExtraUsed, Dim), x + nw + 10, y + 35, w - nw - 20 - Width_(when, small));
     }
 
     void WindowsPart(float x, float y, float w, float h, float row)
