@@ -13,7 +13,7 @@
 
 [Install](#install) · [Getting back to the desktop](#getting-back-to-the-desktop) · [Settings](#settings) · [Build it yourself](#build-it-yourself)
 
-<img src="docs/dashboard.png" alt="Work mode showing CPU, memory and disk, three running chats, open windows and the Android emulator">
+<img src="docs/dashboard.png" alt="Work mode showing that one chat needs an answer, three chats on a time line, memory, weekly usage and open windows">
 
 </div>
 
@@ -23,12 +23,15 @@ The taskbar, Start menu and Explorer close while Work mode is open. Your other a
 
 | Part | What it shows |
 |---|---|
-| **Your PC at a glance** | CPU, memory and disk, and which apps use the most memory |
+| **A headline** | One sentence that says if anything needs you, and one for what is running |
+| **Chats** | Running [T3 Code](https://t3.codes) chats on a time line, and which of them need your answer. Click one to open it |
+| **Search** | Start typing to open any window, chat or app from the Start menu |
+| **Your PC at a glance** | CPU, memory and disk in large numbers, and which apps are behind them |
 | **Open windows** | Switch to any window, or close it |
-| **App buttons** | Browser, terminal, editor, files, Task Manager and Windows Settings |
-| **Chats** | Running [T3 Code](https://t3.codes) chats, and which of them need your answer |
-| **Linux** | Whether WSL is running, and how much memory it uses. With `ci_user` set, also every job that GitHub Actions runners in it are running |
-| **Android emulator** | Its live screen, with an on/off switch |
+| **Apps** | One button opens a drawer with your browser, terminal, editor, files, Task Manager and Windows Settings, and every app from the Start menu |
+| **Weekly usage** | How much of its weekly limit each AI account in T3 Code has left, such as Claude, Codex or Antigravity, and when it resets. The mark below a bar shows how much would be left at an even pace |
+| **Linux** | Whether WSL is running, and how much memory it uses. With `ci_user` set, also every job that GitHub Actions runners in it are running, on the same time line |
+| **Android emulator** | An on/off switch, and its live screen while it runs |
 | **Gaming mode** | Stops all of these tools for a game and starts them again. [Optional](#gaming-mode) |
 
 Work mode looks for these tools by itself. If you do not have T3 Code, WSL or the emulator, that part is left out and the rest takes its place:
@@ -67,6 +70,8 @@ Your coding tools use memory and processor time that a game could use. **Turn on
 
 A grey Work mode icon then stays next to the clock. Click it to start your tools again and go back to Work mode.
 
+It also [saves battery](#saving-battery) while you work and gives full power back for a game.
+
 | Icon | Meaning |
 |---|---|
 | Grey | Gaming mode is on, Work mode is off |
@@ -88,13 +93,57 @@ If PowerShell says that the file does not exist, run the [install command](#inst
 - **Something did not start again?** Choose **Repair: start all work tools** in the same menu.
 - **Remove it:** run the same command with `-Remove` at the end.
 
-Run the command again after you change a setting for T3 Code, Linux or the emulator. If an update changed Gaming mode, the menu shows **Update Gaming mode**.
+Run the command again after you change a setting for T3 Code, Linux, the emulator, `work_power`, `battery_power`, `gaming_power` or `defender_skip`. If an update changed Gaming mode, the menu shows **Update Gaming mode**.
+
+### Saving battery
+
+With Gaming mode set up, Work mode uses less power while you work. The processor is only slowed down on battery: plugged in, it runs at full power. **Turn on Gaming mode** undoes all of it before you play.
+
+| | Work mode | Gaming mode |
+|---|---|---|
+| **NVIDIA graphics card** (ASUS laptops) | Off | On |
+| **Windows power mode** | Best power efficiency on battery, Best performance when plugged in | Best performance |
+| **Power plan** | Its own copy of your plan. On battery: no turbo speeds, and Windows' battery saver is on, which also dims the screen a little | Balanced |
+| **ASUS power mode** | Silent on battery, Turbo when plugged in (the fans are louder) | Performance |
+| **Built-in screen** | About 60 Hz on battery | Your own rate |
+| **Armoury Crate, Aura lighting, Xbox and Gaming Services** | Stopped | Started again |
+| **Steam, Epic, EA, Ubisoft, Battle.net and GOG launchers** | Closed | Those that were open start again |
+
+The graphics card stays on while it is needed. Right-click the icon next to the clock to see why:
+
+- **It drives the screen:** in Armoury Crate, set the GPU mode to **Standard** and restart the PC. In **Ultimate** the card can never be turned off.
+- **A screen is connected to it:** this is usually the HDMI port. Unplug that screen and the card goes off within a few minutes.
+- **The Android emulator is running:** turn the emulator off.
+
+> [!IMPORTANT]
+> While the card is off, a screen on its port stays black. Turn off **Save battery in Work mode** in the **Customise** panel or in the menu of the icon first.
+
+Nothing is changed while a game runs. Quitting Work mode or turning the switch off puts everything back as it was.
+
+### Less work for Windows Defender
+
+Windows does not let a program pause Defender while Tamper Protection is on. Instead, with Gaming mode set up, Defender skips your code in Work mode and in Gaming mode: the folder of every T3 Code project and T3 Code's worktrees. The setup lists them.
+
+Defender scans them again when you quit Work mode or turn off **Save battery in Work mode**. If you do that during Gaming mode, or after a crash or power loss, they stay skipped until Work mode runs without Gaming mode and you quit it or turn the switch off there.
+
+> [!WARNING]
+> A virus in a skipped folder is not found, for example in a package that a build downloads.
+
+To add folders or turn this off, set `defender_skip` in [`config.ini`](#settings). Run the Gaming mode command again after that, and after you add a project to T3 Code:
+
+```ini
+; your code and one more folder. "off" skips nothing
+defender_skip = auto; %USERPROFILE%\.gradle
+```
+
+Your user folder, Downloads, Desktop, Documents, the main Temp folder and Windows itself are refused.
 
 ## Settings
 
 Click **Customise** in the bottom bar to:
 
 - turn panels on and off
+- open Work mode when you sign in
 - pick a theme: Dark, Black, Midnight, Plum, Light or Paper
 - set your own accent, background and text colours
 - see your version and check for updates
@@ -121,7 +170,7 @@ editor = C:\Program Files\Sublime Text\sublime_text.exe
 
 | Setting | What it does | Normally |
 |---|---|---|
-| `hide` | Parts to leave out: `meters` (CPU, memory and disk), `memory` (apps using the most), `windows`, `chats`, `linux`, `emulator`, `gaming` | nothing |
+| `hide` | Parts to leave out: `meters` (CPU, memory and disk), `memory` (apps using the most), `windows`, `chats`, `limits` (weekly usage of AI accounts), `linux`, `emulator`, `gaming` | nothing |
 | `theme` | `dark`, `black`, `midnight`, `plum`, `light` or `paper` | `dark` |
 | `accent` | `green`, `teal`, `blue`, `violet`, `pink`, `grey` or a colour such as `#FF8800` | from the theme |
 | `background`, `text` | A colour such as `#101820` | from the theme |
@@ -137,6 +186,7 @@ editor = C:\Program Files\Sublime Text\sublime_text.exe
 | `adb_port` | Port of the adb server | `5037` |
 | `adb_device` | Name of the emulator in adb | `emulator-5554` |
 | `updates` | `off` stops the automatic updates. **Check for updates** still works | `on` |
+| `save_power` | `off` stops [saving battery](#saving-battery) in Work mode | `on` |
 | `relay_process` | Program that runs while another computer uses the emulator | not used |
 
 For [Gaming mode](#gaming-mode):
@@ -148,6 +198,10 @@ For [Gaming mode](#gaming-mode):
 | `linux_services` | Services that must run in Linux before it counts as started, such as `ssh` | not checked |
 | `auto_off_minutes` | Minutes after the last game until Work mode comes back | `30` |
 | `game_folders` | More folders with games, separated by `;` | Steam and Epic |
+| `work_power` | ASUS power mode in Work mode when plugged in: `silent`, `performance` or `turbo` | `turbo` |
+| `battery_power` | ASUS power mode in Work mode on battery | `silent` |
+| `gaming_power` | ASUS power mode in Gaming mode | `performance` |
+| `defender_skip` | Folders that Windows Defender [skips in Work mode and Gaming mode](#less-work-for-windows-defender), separated by `;`. `auto` is your code, `off` is nothing | `auto` |
 
 With `emulator_task`, the installer asks for admin rights once, so that you may start and stop that task. You can also run `allow-emulator-task.ps1` from the same folder later.
 
@@ -159,6 +213,7 @@ If something looks wrong, see `log.txt` in the same folder.
 
 - Work mode covers your main screen only.
 - Chats are read from T3 Code's own database and never changed. A T3 Code update can break that part.
+- Weekly usage comes from the numbers T3 Code saves on this PC. An account shows up once it is turned on and signed in there. Work mode never reads your logins.
 
 ## Build it yourself
 
@@ -190,4 +245,4 @@ To release, push a tag such as `v1.0.0`. GitHub Actions then tests, builds and p
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The provider logos come from [Lobe Icons](https://github.com/lobehub/lobe-icons), see [THIRD-PARTY.txt](THIRD-PARTY.txt).

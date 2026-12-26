@@ -16,6 +16,7 @@ static class Config
     static volatile List<string> hidden = new List<string>();
     public static bool Shown(string panel) { return !hidden.Contains(panel); }
     public static bool HasChats { get { return FoundChats && Shown("chats"); } }
+    public static bool HasLimits { get { return FoundChats && Shown("limits"); } }
     public static bool HasLinux { get { return FoundLinux && Shown("linux"); } }
     public static bool HasEmulator { get { return FoundEmulator && Shown("emulator"); } }
     public static bool HasGaming { get { return FoundGaming && Shown("gaming"); } }
@@ -26,7 +27,7 @@ static class Config
     public static List<string[]> Panels()
     {
         var l = new List<string[]> { new[] { "meters", "CPU, memory and disk" }, new[] { "memory", "Apps using the most memory" }, new[] { "windows", "Open windows" } };
-        if (FoundChats) l.Add(new[] { "chats", "T3 Code chats" }); if (FoundLinux) l.Add(new[] { "linux", "Linux" });
+        if (FoundChats) { l.Add(new[] { "chats", "T3 Code chats" }); l.Add(new[] { "limits", "Weekly usage of AI accounts" }); } if (FoundLinux) l.Add(new[] { "linux", "Linux" });
         if (FoundEmulator) l.Add(new[] { "emulator", "Android emulator" }); if (FoundGaming) l.Add(new[] { "gaming", "Gaming mode" });
         return l;
     }
@@ -34,19 +35,25 @@ static class Config
     public static bool Updates = true;
     public static string T3Data = "";
     public static int T3Port = 3773;
-    public static string Browser = "", Editor = "", EditorName = "", Terminal = "powershell.exe";
+    public static string Browser = "", Editor = "", EditorName = "", Terminal = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
     public static string Distro = "", CiUser = "";
     public static string EmulatorRoot = "", EmulatorTask = "", EmulatorExe = "", Avd = "", AdbDevice = "emulator-5554", RelayProcess = "";
     public static int AdbPort = 5037;
     // Gaming mode: the engine that stops the coding tools. Set up by gaming-mode.ps1, in a folder that only admins can change.
     public static readonly string EngineRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"WorkMode\");
     public static string DataDir = EngineRoot + "data"; // the state file, read only
-    public static string T3Task = "", LinuxTask = "", LinuxServices = "", GameFolders = "";
+    public static string LinuxTask = "", LinuxServices = "", GameFolders = "";
     public static int AutoOffMinutes = 30;
+    public static bool SavePower = true; public static string WorkPower = "", BatteryPower = "", GamingPower = "";
+    // Folders that Windows Defender skips in Work mode: "auto" stands for the code folders that T3 Code knows, "off" for none.
+    public static string DefenderSkip = "auto"; public static Func<List<string>> CodeFolders = () => new List<string>();
+    // Looking through the scheduled tasks takes half a second, so that happens when somebody asks. The dashboard asks early, in the background.
+    static Lazy<string> t3Task = new Lazy<string>(() => "");
+    public static string T3Task { get { return t3Task.Value; } }
     // T3 Code is only stopped when a scheduled task can start it again.
     public static bool StopsChats { get { return FoundChats && T3Task != ""; } }
 
-    static readonly string[] Keys = { "hide", "theme", "accent", "background", "text", "t3_data", "t3_port", "browser", "editor", "linux_distro", "ci_user", "emulator_folder", "emulator_task", "avd", "adb_port", "adb_device", "relay_process", "t3_task", "linux_task", "linux_services", "auto_off_minutes", "game_folders", "updates" };
+    static readonly string[] Keys = { "hide", "theme", "accent", "background", "text", "t3_data", "t3_port", "browser", "editor", "linux_distro", "ci_user", "emulator_folder", "emulator_task", "avd", "adb_port", "adb_device", "relay_process", "t3_task", "linux_task", "linux_services", "auto_off_minutes", "game_folders", "updates", "save_power", "work_power", "battery_power", "gaming_power", "defender_skip" };
     static string Home { get { return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } }
     static string Local { get { return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); } }
 
@@ -71,6 +78,10 @@ static class Config
         Part("gaming", () =>
         {
             FoundGaming = File.Exists(EngineRoot + "WorkModeEngine.exe"); GameFolders = get("game_folders", ""); AutoOffMinutes = Number(get("auto_off_minutes", ""), AutoOffMinutes);
+            SavePower = !get("save_power", "on").Equals("off", StringComparison.OrdinalIgnoreCase);
+            Func<string, string> power = key => { string v = get(key, "").ToLowerInvariant(); if (v == "" || v == "silent" || v == "performance" || v == "turbo") return v; Note.Write("config.ini: " + key + " is not known: " + v); return ""; };
+            WorkPower = power("work_power"); BatteryPower = power("battery_power"); GamingPower = power("gaming_power");
+            DefenderSkip = get("defender_skip", "auto");
         });
         Part("apps", () => LoadApps(get));
         Note.Write("found: " + Found());
@@ -120,7 +131,8 @@ static class Config
         FoundChats = File.Exists(T3Data + "statev2.sqlite");
         try { var m = Regex.Match(File.ReadAllText(T3Data + "server-runtime.json"), "\"port\"\\s*:\\s*(\\d+)"); if (m.Success) T3Port = Number(m.Groups[1].Value, T3Port); } catch (IOException) { }
         T3Port = Number(get("t3_port", ""), T3Port);
-        T3Task = get("t3_task", FoundChats ? Sched.Named("t3code-") : "");
+        string own = get("t3_task", "");
+        t3Task = new Lazy<string>(() => { if (own != "" || !FoundChats) return own; try { return Sched.Named("t3code-"); } catch (Exception e) { Note.Write("looking for the T3 Code task: " + e.Message); return ""; } });
     }
 
     static void LoadLinux(Func<string, string, string> get)
@@ -177,6 +189,16 @@ static class Config
         }
     }
 
+    public static List<string> SkippedFolders()
+    {
+        if (DefenderSkip.Equals("off", StringComparison.OrdinalIgnoreCase)) return new List<string>();
+        var all = new List<string>();
+        foreach (string x in DefenderSkip.Split(';'))
+            if (!x.Trim().Equals("auto", StringComparison.OrdinalIgnoreCase)) all.Add(x);
+            else if (FoundChats) try { all.AddRange(CodeFolders()); } catch (Exception e) { Note.Write("looking for code folders: " + e.Message); }
+        return Ini.SkipFolders(string.Join(";", all));
+    }
+
     // What Gaming mode stops. gaming-mode.ps1 copies this next to the engine, which never reads the user's own files.
     public static void WriteEngineIni(string file)
     {
@@ -184,6 +206,8 @@ static class Config
         if (StopsChats) { l.Add("t3_task=" + T3Task); l.Add("t3_folder=" + Path.GetDirectoryName(T3Data.TrimEnd('\\'))); }
         if (FoundLinux) { l.Add("stop_linux=1"); l.Add("linux_distro=" + Distro); l.Add("linux_task=" + LinuxTask); l.Add("linux_services=" + LinuxServices); }
         if (FoundEmulator) { l.Add("emulator_task=" + EmulatorTask); l.Add("emulator_folder=" + EmulatorRoot); }
+        if (WorkPower != "") l.Add("work_power=" + WorkPower); if (BatteryPower != "") l.Add("battery_power=" + BatteryPower); if (GamingPower != "") l.Add("gaming_power=" + GamingPower);
+        var skip = SkippedFolders(); if (skip.Count > 0) l.Add("defender_skip=" + string.Join(";", skip));
         File.WriteAllLines(file, l);
     }
 }

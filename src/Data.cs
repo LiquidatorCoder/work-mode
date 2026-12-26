@@ -11,8 +11,30 @@ using System.Text.RegularExpressions;
 
 // ---------------------------------------------------------------- what the dashboard shows
 
+static class Words
+{
+    // Titles come from other programs. Line breaks, signs that turn the reading direction around and endless names have no place on this screen.
+    public static string Clean(string t)
+    {
+        if (string.IsNullOrEmpty(t)) return ""; bool ok = t.Length <= 200; for (int i = 0; ok && i < t.Length; i++) ok = !Odd(t[i]); if (ok) return t.Trim();
+        var b = new StringBuilder(); foreach (char c in t) { if (b.Length >= 200) break; if (!Odd(c)) b.Append(c); else if (char.IsControl(c) && b.Length > 0 && b[b.Length - 1] != ' ') b.Append(' '); }
+        if (b.Length > 0 && char.IsHighSurrogate(b[b.Length - 1])) b.Length--; return b.ToString().Trim();
+    }
+    static bool Odd(char c) { return char.IsControl(c) || c == '\u2028' || c == '\u2029' || c >= '\u202A' && c <= '\u202E' || c >= '\u2066' && c <= '\u2069'; }
+}
+// The last minute and a half of one number.
+class Past
+{
+    readonly float[] v = new float[90]; int at; public int Count;
+    public void Add(double x) { v[at] = double.IsNaN(x) ? 0 : (float)x; at = (at + 1) % v.Length; if (Count < v.Length) Count++; }
+    float Back(int n) { return v[(at - 1 - n + 2 * v.Length) % v.Length]; }
+    public float[] ToArray() { var a = new float[Count]; for (int i = 0; i < Count; i++) a[i] = Back(Count - 1 - i); return a; }
+    public double Average(int last) { int n = Math.Min(last, Count); double s = 0; for (int i = 0; i < n; i++) s += Back(i); return n == 0 ? 0 : s / n; }
+}
 class AppUse { public string Name; public double Cpu; public long Bytes; public int Count; }
-class Chat { public string Title, Project, State; public DateTime Since; public bool NeedsYou; }
+class Chat { public string Id = "", Title, Project, State; public DateTime Since; public bool NeedsYou; }
+// One AI account. Extra: another weekly limit of the same account, such as one model's own.
+class Limit { public string Name, Driver = "", Extra = ""; public double Used, ExtraUsed; public DateTime Resets, Checked; public bool Monthly; }
 class Win { public IntPtr Handle; public string Title; public System.Drawing.Bitmap Icon; }
 enum Emu { Off, Starting, Ready, Stuck }
 
@@ -21,7 +43,7 @@ class Snap
     public double Cpu, DiskBusy; public long RamUsed, RamTotal, DiskFree, DiskTotal;
     public List<AppUse> Apps = new List<AppUse>();
     public List<Win> Windows = new List<Win>();
-    public bool T3Up, Tunnel, ChatsKnown; public List<Chat> Chats = new List<Chat>(); public int Helpers;
+    public bool T3Up, Tunnel, ChatsKnown; public List<Chat> Chats = new List<Chat>(); public int Helpers; public List<Limit> Limits = new List<Limit>();
     public bool Linux; public int CiJobs = -1; public List<Job> Jobs = new List<Job>(); public DateTime JobsAt; public long LinuxBytes;
     public Emu Emulator; public long EmulatorBytes; public string EmulatorApp = ""; public bool Remote;
     public string Network = ""; public int Battery = -1; public bool Charging;
@@ -42,17 +64,18 @@ class Meter
     [StructLayout(LayoutKind.Explicit)] struct PdhValue { [FieldOffset(0)] public int Status; [FieldOffset(8)] public double Value; }
     [DllImport("pdh.dll")] static extern int PdhGetFormattedCounterValue(IntPtr c, int fmt, IntPtr type, out PdhValue v);
 
-    long idle0, total0; IntPtr query, idleTime;
+    long idle0, total0; IntPtr query; volatile object idleTime; // the disk counter, once Windows has loaded it
     IntPtr buf = Marshal.AllocHGlobal(1 << 20); int bufLen = 1 << 20;
     Dictionary<long, long> before = new Dictionary<long, long>(); DateTime beforeAt;
 
     public Meter()
     {
-        if (PdhOpenQuery(null, IntPtr.Zero, out query) == 0)
+        // The first time this takes a second or more, so the other numbers do not wait for it.
+        System.Threading.ThreadPool.QueueUserWorkItem(o =>
         {
-            PdhAddEnglishCounter(query, @"\PhysicalDisk(_Total)\% Idle Time", IntPtr.Zero, out idleTime);
-            PdhCollectQueryData(query);
-        }
+            IntPtr c; if (PdhOpenQuery(null, IntPtr.Zero, out query) != 0 || PdhAddEnglishCounter(query, @"\PhysicalDisk(_Total)\% Idle Time", IntPtr.Zero, out c) != 0) return;
+            PdhCollectQueryData(query); idleTime = c;
+        });
         long i, k, u; GetSystemTimes(out i, out k, out u); idle0 = i; total0 = k + u;
     }
 
@@ -66,7 +89,7 @@ class Meter
         GlobalMemoryStatusEx(ref m);
         s.RamTotal = (long)m.Total; s.RamUsed = (long)(m.Total - m.Avail);
         PdhValue v;
-        if (idleTime != IntPtr.Zero && PdhCollectQueryData(query) == 0 && PdhGetFormattedCounterValue(idleTime, 0x200, IntPtr.Zero, out v) == 0)
+        if (idleTime != null && PdhCollectQueryData(query) == 0 && PdhGetFormattedCounterValue((IntPtr)idleTime, 0x200, IntPtr.Zero, out v) == 0)
             s.DiskBusy = Math.Max(0, Math.Min(100, 100 - v.Value));
         try { var d = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)); s.DiskFree = d.AvailableFreeSpace; s.DiskTotal = d.TotalSize; } catch (IOException) { }
     }
@@ -137,7 +160,7 @@ static class T3Data
     static string Text(IntPtr st, int i)
     {
         IntPtr p = sqlite3_column_text(st, i); if (p == IntPtr.Zero) return "";
-        int n = 0; while (Marshal.ReadByte(p, n) != 0) n++;
+        int n = 0; while (n < 4096 && Marshal.ReadByte(p, n) != 0) n++;
         var b = new byte[n]; Marshal.Copy(p, b, 0, n); return Encoding.UTF8.GetString(b);
     }
     static bool Query(IntPtr db, string sql, Action<IntPtr> row)
@@ -146,6 +169,25 @@ static class T3Data
         if (sqlite3_prepare_v2(db, Z(sql), -1, out st, IntPtr.Zero) != 0) return false;
         int rc; while ((rc = sqlite3_step(st)) == 100) row(st);
         sqlite3_finalize(st); return rc == 101;
+    }
+
+    // Where the code is: the folder of every project, and the one for worktrees.
+    public static List<string> Folders()
+    {
+        var l = new List<string> { Path.Combine(Path.GetDirectoryName(Config.T3Data.TrimEnd('\\')), "worktrees") }; IntPtr db;
+        if (sqlite3_open_v2(Z(Config.T3Data + "statev2.sqlite"), out db, 1, IntPtr.Zero) == 0)
+        {
+            sqlite3_busy_timeout(db, 2000);
+            if (!Query(db, "SELECT workspace_root FROM projection_projects WHERE deleted_at IS NULL ORDER BY workspace_root", st => l.Add(Text(st, 0)))) Note.Write("the projects of T3 Code could not be read");
+        }
+        if (db != IntPtr.Zero) sqlite3_close(db);
+        return l.Where(x => !x.Contains(";")).ToList();
+    }
+
+    // T3 Code's name for this PC. It is part of the address of every chat. Empty when it is not known.
+    public static string Environment_()
+    {
+        try { string id = File.ReadAllText(Config.T3Data + "environment-id").Trim(); return Regex.IsMatch(id, @"^[\w-]+\z") ? id : ""; } catch (IOException) { return ""; } catch (UnauthorizedAccessException) { return ""; }
     }
 
     // Opens, reads and closes each time, so T3's own database upkeep is never held up.
@@ -160,18 +202,64 @@ static class T3Data
             sqlite3_busy_timeout(db, 300);
             var list = new List<Chat>(); int helpers = 0;
             bool ok = Query(db, @"SELECT t.title, coalesce(p.title,''), r.status, r.requested_at,
-                  (SELECT count(*) FROM orchestration_v2_projection_runtime_requests q WHERE q.thread_id=r.thread_id AND q.resolved_at IS NULL)
+                  (SELECT count(*) FROM orchestration_v2_projection_runtime_requests q WHERE q.thread_id=r.thread_id AND q.resolved_at IS NULL), t.thread_id
                 FROM orchestration_v2_projection_runs r JOIN orchestration_v2_projection_threads t ON t.thread_id=r.thread_id
                 LEFT JOIN projection_projects p ON p.project_id=t.project_id
                 WHERE r.status IN ('queued','preparing','starting','running','waiting') AND t.deleted_at IS NULL ORDER BY r.requested_at", st =>
             {
                 DateTime at; DateTime.TryParse(Text(st, 3), null, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out at);
-                list.Add(new Chat { Title = Text(st, 0), Project = Text(st, 1), State = Text(st, 2), Since = at, NeedsYou = Text(st, 4) != "0" });
+                list.Add(new Chat { Title = Words.Clean(Text(st, 0)), Project = Words.Clean(Text(st, 1)), State = Text(st, 2), Since = at, NeedsYou = Text(st, 4) != "0", Id = Text(st, 5) });
             });
             ok &= Query(db, "SELECT count(*) FROM orchestration_v2_projection_subagents WHERE status='running'", st => int.TryParse(Text(st, 0), out helpers));
             if (ok) { s.Chats = list; s.Helpers = helpers; s.ChatsKnown = true; }
         }
         if (db != IntPtr.Zero) sqlite3_close(db);
+    }
+}
+
+// ---------------------------------------------------------------- weekly limits of the AI accounts in T3 Code (read only)
+
+// T3 Code asks every account that is turned on for its limits and keeps the answers in one file per account. So no logins are needed here.
+static class Limits
+{
+    class Seen { public DateTime Written; public Limit Limit; }
+    static Dictionary<string, Seen> seen = new Dictionary<string, Seen>();
+
+    public static List<Limit> Read(string dir)
+    {
+        var now = new Dictionary<string, Seen>(); if (!Directory.Exists(dir)) return new List<Limit>();
+        foreach (string f in Directory.GetFiles(dir, "*.json"))
+        {
+            Seen old; seen.TryGetValue(f, out old); DateTime at = File.GetLastWriteTimeUtc(f);
+            if (old != null && old.Written == at) { now[f] = old; continue; }
+            // A file that is just being written is read again the next time.
+            try { now[f] = new Seen { Written = at, Limit = Parse(Text(f)) }; } catch (Exception) { if (old != null) now[f] = old; }
+        }
+        seen = now;
+        // An account that was removed from T3 Code can leave its file behind.
+        return now.Values.Select(x => x.Limit).Where(l => l != null && (DateTime.UtcNow - l.Checked).TotalDays < 7).OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+    static string Text(string f) { using (var s = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) { if (s.Length > 5000000) throw new InvalidDataException("too large"); using (var r = new StreamReader(s)) return r.ReadToEnd(); } }
+
+    static object Get(object o, string key) { var d = o as Dictionary<string, object>; object v; return d != null && d.TryGetValue(key, out v) ? v : null; }
+    static string Str(object o, string key) { return Get(o, key) as string ?? ""; }
+    static DateTime Time(object o, string key)
+    {
+        DateTime t; DateTime.TryParse(Str(o, key), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out t); return t;
+    }
+    static double Used(object w) { return Math.Max(0, Math.Min(100, Convert.ToDouble(Get(w, "usedPercent"), System.Globalization.CultureInfo.InvariantCulture))); }
+
+    // Null when the account is turned off or has no weekly or monthly limit.
+    public static Limit Parse(string json)
+    {
+        object o = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(json), u = Get(o, "usageLimits");
+        var all = Get(u, "windows") as object[]; if (all == null || !true.Equals(Get(o, "enabled"))) return null;
+        var l = all.Where(w => Str(w, "kind") == "weekly" && Get(w, "usedPercent") != null).ToList(); bool monthly = l.Count == 0;
+        if (monthly) l = all.Where(w => Str(w, "kind") == "monthly" && Get(w, "usedPercent") != null).ToList(); if (l.Count == 0) return null;
+        object main = l.FirstOrDefault(w => Str(w, "label") == (monthly ? "Monthly" : "Weekly")) ?? l[0], more = l.Where(w => w != main).OrderByDescending(Used).FirstOrDefault();
+        string name = Str(o, "displayName"); var r = new Limit { Name = Words.Clean(name != "" ? name : Str(o, "driver")), Driver = Str(o, "driver"), Used = Used(main), Resets = Time(main, "resetsAt"), Checked = Time(u, "checkedAt"), Monthly = monthly };
+        if (more != null && Used(more) > 0) { r.Extra = Words.Clean(Regex.Replace(Str(more, "label"), " (weekly|monthly)$", "")); r.ExtraUsed = Used(more); }
+        return r;
     }
 }
 
@@ -187,8 +275,8 @@ static class Ports
 
 static class Adb
 {
-    static byte[] raw = new byte[0];
-    public static void Forget() { raw = new byte[0]; } // only from the thread that calls Screen
+    static byte[] raw = new byte[0]; static int[] last, spare; public static int Same; // Same: how many pictures in a row looked alike
+    public static void Forget() { raw = new byte[0]; last = spare = null; Same = 0; } // only from the thread that calls Screen
 
     static void Ask(Socket s, string x)
     {
@@ -198,8 +286,9 @@ static class Adb
         if (Encoding.ASCII.GetString(r) != "OKAY") throw new IOException("adb refused");
     }
     // Never starts an adb server: when none is running this fails, and the emulator counts as not ready.
-    static int Run(string cmd, ref byte[] b)
+    static int Run(string cmd, ref byte[] b, int most)
     {
+        var since = System.Diagnostics.Stopwatch.StartNew();
         using (var s = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { ReceiveTimeout = 6000, SendTimeout = 3000 })
         {
             s.Connect(IPAddress.Loopback, Config.AdbPort);
@@ -207,27 +296,55 @@ static class Adb
             int n = 0;
             while (true)
             {
-                if (n == b.Length) Array.Resize(ref b, Math.Max(65536, b.Length * 2));
+                if (n == b.Length) Array.Resize(ref b, Math.Max(65536, b.Length * 2)); if (n > most || since.Elapsed.TotalSeconds > 12) throw new IOException("adb does not stop talking");
                 int k = s.Receive(b, n, b.Length - n, SocketFlags.None);
                 if (k == 0) return n;
                 n += k;
             }
         }
     }
-    public static string Shell(string cmd) { var b = new byte[4096]; int n = Run(cmd, ref b); return Encoding.UTF8.GetString(b, 0, n).Trim(); }
+    public static string Shell(string cmd) { var b = new byte[4096]; int n = Run(cmd, ref b, 1 << 20); return Encoding.UTF8.GetString(b, 0, n).Trim(); }
 
-    public static System.Drawing.Bitmap Screen()
+    // The screen of the emulator in this size, or null when there is none or when it still looks the same.
+    public static System.Drawing.Bitmap Picture(System.Drawing.Size z, bool always)
     {
         if (raw.Length == 0) raw = new byte[4700000];
-        int n = Run("screencap", ref raw);
-        if (n < 16) return null;
+        int n = Run("screencap", ref raw, 1 << 26); if (n < 16) return null;
         int w = BitConverter.ToInt32(raw, 0), h = BitConverter.ToInt32(raw, 4), fmt = BitConverter.ToInt32(raw, 8);
         if (fmt != 1 || w <= 0 || h <= 0 || w > 4000 || h > 4000 || n < 16 + w * h * 4) return null;
-        for (int i = 16; i < 16 + w * h * 4; i += 4) { byte r = raw[i]; raw[i] = raw[i + 2]; raw[i + 2] = r; raw[i + 3] = 255; }
-        var bmp = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
-        var d = bmp.LockBits(new System.Drawing.Rectangle(0, 0, w, h), System.Drawing.Imaging.ImageLockMode.WriteOnly, bmp.PixelFormat);
-        for (int y = 0; y < h; y++) Marshal.Copy(raw, 16 + y * w * 4, IntPtr.Add(d.Scan0, y * d.Stride), w * 4);
+        if (z.Width < 1 || z.Height < 1 || z.Width > w || z.Height > h) z = new System.Drawing.Size(w, h);
+        int[] now = Shrink(raw, 16, w, h, z.Width, z.Height, spare); spare = null;
+        if (last != null && last.Length == now.Length) { int i = 0; while (i < now.Length && now[i] == last[i]) i++; if (i == now.Length) { Same++; if (!always) { spare = now; return null; } } else Same = 0; }
+        spare = last; last = now; // two buffers take turns, so nothing is thrown away every few seconds
+        var bmp = new System.Drawing.Bitmap(z.Width, z.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        var d = bmp.LockBits(new System.Drawing.Rectangle(0, 0, z.Width, z.Height), System.Drawing.Imaging.ImageLockMode.WriteOnly, bmp.PixelFormat);
+        for (int y = 0; y < z.Height; y++) Marshal.Copy(now, y * z.Width, IntPtr.Add(d.Scan0, y * d.Stride), z.Width);
         bmp.UnlockBits(d); return bmp;
+    }
+    // Every pixel becomes the average of what it covers, in one pass. b holds red, green, blue and alpha. The new size is never larger.
+    public static int[] Shrink(byte[] b, int at, int w, int h, int tw, int th, int[] r = null)
+    {
+        int[] to = new int[w], part = new int[w], over = new int[w]; for (int x = 0; x < w; x++) Share(x, w, tw, out to[x], out part[x], out over[x]);
+        int[] row = new int[tw * 3 + 3], sum = new int[tw * 3]; if (r == null || r.Length != tw * th) r = new int[tw * th];
+        for (int y = 0, p = at; y < h; y++)
+        {
+            Array.Clear(row, 0, row.Length);
+            for (int x = 0; x < w; x++, p += 4)
+            {
+                int o = to[x] * 3, a = part[x], red = b[p], green = b[p + 1], blue = b[p + 2]; row[o] += red * a; row[o + 1] += green * a; row[o + 2] += blue * a;
+                a = over[x]; if (a > 0) { row[o + 3] += red * a; row[o + 4] += green * a; row[o + 5] += blue * a; }
+            }
+            int line, here, next; Share(y, h, th, out line, out here, out next); for (int i = 0; i < sum.Length; i++) sum[i] += row[i] * here;
+            if ((long)(y + 1) * th * 256 / h < (line + 1) * 256L) continue; // this line still gets more
+            for (int i = 0, q = line * tw; i < sum.Length; i += 3, q++) { r[q] = 255 << 24 | (sum[i] + 32768 >> 16) << 16 | (sum[i + 1] + 32768 >> 16) << 8 | sum[i + 2] + 32768 >> 16; }
+            for (int i = 0; i < sum.Length; i++) sum[i] = row[i] * next;
+        }
+        return r;
+    }
+    // Which new pixel this one belongs to, and how much of it goes there and to the one after. All shares of a new pixel add up to 256.
+    static void Share(int i, int n, int m, out int to, out int part, out int over)
+    {
+        int from = (int)((long)i * m * 256 / n), end = (int)((long)(i + 1) * m * 256 / n); to = from / 256; int edge = (to + 1) * 256; part = Math.Min(end, edge) - from; over = Math.Max(0, end - edge);
     }
 
     public static string AppName(string focus)
