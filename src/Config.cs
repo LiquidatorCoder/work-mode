@@ -43,7 +43,7 @@ static class Config
     public static string DataDir = EngineRoot + "data"; // the state file, read only
     public static string LinuxTask = "", LinuxServices = "", GameFolders = "";
     public static int AutoOffMinutes = 30;
-    public static bool SavePower = true; public static string WorkPower = "", GamingPower = "";
+    public static bool SavePower = true; public static string WorkPower = "", BatteryPower = "", GamingPower = "";
     // Folders that Windows Defender skips in Work mode: "auto" stands for the code folders that T3 Code knows, "off" for none.
     public static string DefenderSkip = "auto"; public static Func<List<string>> CodeFolders = () => new List<string>();
     // Looking through the scheduled tasks takes half a second, so that happens when somebody asks. The dashboard asks early, in the background.
@@ -52,7 +52,7 @@ static class Config
     // T3 Code is only stopped when a scheduled task can start it again.
     public static bool StopsChats { get { return FoundChats && T3Task != ""; } }
 
-    static readonly string[] Keys = { "hide", "theme", "accent", "background", "text", "t3_data", "t3_port", "browser", "editor", "linux_distro", "ci_user", "emulator_folder", "emulator_task", "avd", "adb_port", "adb_device", "relay_process", "t3_task", "linux_task", "linux_services", "auto_off_minutes", "game_folders", "updates", "save_power", "work_power", "gaming_power", "defender_skip" };
+    static readonly string[] Keys = { "hide", "theme", "accent", "background", "text", "t3_data", "t3_port", "browser", "editor", "linux_distro", "ci_user", "emulator_folder", "emulator_task", "avd", "adb_port", "adb_device", "relay_process", "t3_task", "linux_task", "linux_services", "auto_off_minutes", "game_folders", "updates", "save_power", "work_power", "battery_power", "gaming_power", "defender_skip" };
     static string Home { get { return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } }
     static string Local { get { return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); } }
 
@@ -79,7 +79,7 @@ static class Config
             FoundGaming = File.Exists(EngineRoot + "WorkModeEngine.exe"); GameFolders = get("game_folders", ""); AutoOffMinutes = Number(get("auto_off_minutes", ""), AutoOffMinutes);
             SavePower = !get("save_power", "on").Equals("off", StringComparison.OrdinalIgnoreCase);
             Func<string, string> power = key => { string v = get(key, "").ToLowerInvariant(); if (v == "" || v == "silent" || v == "performance" || v == "turbo") return v; Note.Write("config.ini: " + key + " is not known: " + v); return ""; };
-            WorkPower = power("work_power"); GamingPower = power("gaming_power");
+            WorkPower = power("work_power"); BatteryPower = power("battery_power"); GamingPower = power("gaming_power");
             DefenderSkip = get("defender_skip", "auto");
         });
         Part("apps", () => LoadApps(get));
@@ -205,7 +205,7 @@ static class Config
         if (StopsChats) { l.Add("t3_task=" + T3Task); l.Add("t3_folder=" + Path.GetDirectoryName(T3Data.TrimEnd('\\'))); }
         if (FoundLinux) { l.Add("stop_linux=1"); l.Add("linux_distro=" + Distro); l.Add("linux_task=" + LinuxTask); l.Add("linux_services=" + LinuxServices); }
         if (FoundEmulator) { l.Add("emulator_task=" + EmulatorTask); l.Add("emulator_folder=" + EmulatorRoot); }
-        if (WorkPower != "") l.Add("work_power=" + WorkPower); if (GamingPower != "") l.Add("gaming_power=" + GamingPower);
+        if (WorkPower != "") l.Add("work_power=" + WorkPower); if (BatteryPower != "") l.Add("battery_power=" + BatteryPower); if (GamingPower != "") l.Add("gaming_power=" + GamingPower);
         var skip = SkippedFolders(); if (skip.Count > 0) l.Add("defender_skip=" + string.Join(";", skip));
         File.WriteAllLines(file, l);
     }

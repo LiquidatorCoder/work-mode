@@ -46,6 +46,7 @@ static class Hw
         return true;
     };
 
+    public static Func<bool> Plugged = () => PowerState.PluggedNow;
     public static Func<uint, int> Get = Asus.Get;
     public static Func<uint, int, bool> Set = Asus.Set;
     public static Func<bool> GpuReady = Gpu.Ready;
@@ -76,7 +77,7 @@ static class Hw
     public static Action<string> Start = name => { using (var s = new ServiceController(name)) { if (s.Status == ServiceControllerStatus.Running) return; s.Start(); s.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(20)); } };
 }
 
-// Saves power in Work mode: turns the graphics card and the gaming services off and picks a slower power mode.
+// Saves power in Work mode: turns the graphics card and the gaming services off and, on battery, slows the processor down.
 static class Saver
 {
     // The hotkeys, the battery charge limit and the fans do not need these: they are in ASUS Optimization and in the firmware.
@@ -124,12 +125,12 @@ static class Saver
             {
                 string plan = Hw.Plan(); p.Plan = plan == Hw.WorkPlan ? Hw.Balanced : plan; p.Asus = Hw.Get(Asus.PowerMode);
             }
-            p.Mode = PowerState.Work; p.Boot = PowerState.BootNow; p.Plugged = PowerState.PluggedNow; if (!again) p.GpuFailed = false; p.Save(EngineConfig.DataDir);
+            p.Mode = PowerState.Work; p.Boot = PowerState.BootNow; p.Plugged = Hw.Plugged(); if (!again) p.GpuFailed = false; p.Save(EngineConfig.DataDir);
 
             foreach (string s in Services) Stop(p, s);
             Try("Windows Defender", () => SkipFolders(p));
             Try("power plan", () => { if (!Hw.MakePlan(p.Plan == "" ? Hw.Balanced : p.Plan) || !Hw.UsePlan(Hw.WorkPlan)) Note.Write("the power plan could not be used"); });
-            if (p.Asus >= 0) Try("ASUS power mode", () => { if (!Hw.Set(Asus.PowerMode, EngineConfig.WorkPower)) Note.Write("the ASUS power mode was refused"); });
+            if (p.Asus >= 0) Try("ASUS power mode", () => { if (!Hw.Set(Asus.PowerMode, p.Plugged ? EngineConfig.WorkPower : EngineConfig.BatteryPower)) Note.Write("the ASUS power mode was refused"); });
 
             string why = "";
             if (Hw.Get(Asus.GpuOff) != 1)
