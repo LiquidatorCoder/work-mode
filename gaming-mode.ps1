@@ -57,6 +57,9 @@ try {
     }
     $left = if (Test-Path $state) { Get-Content $state | Where-Object { $_ -match '^disabled=\s*\S' } | ForEach-Object { ($_ -split '=', 2)[1].Trim() } }
     if ($left -and (Get-Phase) -eq 'off') { throw "These tasks could not be turned on again: $left. Nothing was removed." }
+    # The graphics card, the services and the power plan go back to how they were.
+    try { $svc.GetFolder('\WorkMode').DeleteTask('Save', 0) } catch { } # Work mode may still be open and must not start it again
+    if ((Test-Path "$dir\data\power.txt") -and (Test-Path $engine)) { $p = Start-Process $engine full -Wait -PassThru; if ($p.ExitCode) { throw 'The graphics card could not be turned on again. Restart the PC and try again. Nothing was removed.' } }
     Get-ScheduledTask -TaskPath $folder -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false
     try { $svc.GetFolder('\').DeleteFolder('WorkMode', 0) } catch { }
     if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
@@ -74,7 +77,7 @@ try {
   $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -Priority 4
   $who = New-ScheduledTaskPrincipal -UserId $me.Name -LogonType S4U -RunLevel Highest
   $tasks = @{ Failsafe = New-ScheduledTaskAction -Execute "$PSHOME\powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$dir\failsafe.ps1`"" }
-  foreach ($n in 'On', 'Off', 'Check') { $tasks[$n] = New-ScheduledTaskAction -Execute $engine -Argument $n.ToLower() }
+  foreach ($n in 'On', 'Off', 'Save', 'Full', 'Check') { $tasks[$n] = New-ScheduledTaskAction -Execute $engine -Argument $n.ToLower() }
   foreach ($n in $tasks.Keys) {
     $null = Register-ScheduledTask -Force -TaskPath $folder -TaskName $n -Action $tasks[$n] -Principal $who -Settings $settings
     # This user may start the task without being asked, but not change it.

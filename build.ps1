@@ -9,9 +9,9 @@ if (-not $Out) { $Out = "$PSScriptRoot\build" }; $null = New-Item -ItemType Dire
 & $csc /nologo /optimize+ /warnaserror+ /platform:x64 /target:winexe /r:System.Management.dll /r:Microsoft.CSharp.dll /r:System.Core.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "/win32icon:$PSScriptRoot\src\WorkMode.ico" "/out:$out\WorkMode.exe" "$PSScriptRoot\src\*.cs" "$out\Version.cs"
 if ($LASTEXITCODE) { throw 'Compile failed' }
 # The engine of Gaming mode runs with admin rights. Its version is a hash of what it is made of, so an update only asks for those rights when it changed.
-$text = foreach ($f in 'src\Core.cs', 'engine\Engine.cs', 'gaming-mode.ps1', 'failsafe.ps1') { [IO.File]::ReadAllText("$PSScriptRoot\$f").Replace("`r", '') }
+$text = foreach ($f in 'src\Core.cs', 'src\Power.cs', 'engine\Engine.cs', 'engine\Saver.cs', 'gaming-mode.ps1', 'failsafe.ps1') { [IO.File]::ReadAllText("$PSScriptRoot\$f").Replace("`r", '') }
 $sha = [Security.Cryptography.SHA256]::Create(); $hash = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes(-join $text))).Replace('-', '').Substring(0, 16).ToLower()
 [IO.File]::WriteAllText("$out\EngineVersion.cs", "using System.Reflection; [assembly: AssemblyTitle(`"Work mode engine`")] [assembly: AssemblyProduct(`"Work mode`")] [assembly: AssemblyInformationalVersion(`"$hash`")]")
-& $csc /nologo /optimize+ /warnaserror+ /platform:x64 /target:winexe /r:System.Management.dll /r:Microsoft.CSharp.dll /r:System.Core.dll "/out:$out\WorkModeEngine.exe" "$PSScriptRoot\src\Core.cs" "$PSScriptRoot\engine\Engine.cs" "$out\EngineVersion.cs"
+& $csc /nologo /optimize+ /warnaserror+ /platform:x64 /target:winexe /r:System.Management.dll /r:Microsoft.CSharp.dll /r:System.Core.dll /r:System.Windows.Forms.dll /r:System.ServiceProcess.dll "/out:$out\WorkModeEngine.exe" "$PSScriptRoot\src\Core.cs" "$PSScriptRoot\src\Power.cs" "$PSScriptRoot\engine\*.cs" "$out\EngineVersion.cs"
 if ($LASTEXITCODE) { throw 'Compile failed' }
 "Built $out\WorkMode.exe ($Version)"

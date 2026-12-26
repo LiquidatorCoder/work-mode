@@ -11,11 +11,19 @@ $null = Register-ScheduledTask -Force -TaskName 'WMTest-emu' -Action (New-Schedu
 $dummy = { @(Get-Process adb -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$emu\adb.exe" }).Count }
 try {
   Assert 'set up' ((Invoke-Setup) -eq 0)
-  $names = @(Get-ScheduledTask -TaskPath '\WorkMode\' | ForEach-Object TaskName | Sort-Object) -join ' '; Assert "tasks: $names" ($names -eq 'Check Failsafe Off On')
+  $names = @(Get-ScheduledTask -TaskPath '\WorkMode\' | ForEach-Object TaskName | Sort-Object) -join ' '; Assert "tasks: $names" ($names -eq 'Check Failsafe Full Off On Save')
   Get-Content "$dir\engine.ini"; Assert 'the engine knows the emulator' ((Get-Content "$dir\engine.ini") -contains 'emulator_task=\WMTest-emu')
   Start-ScheduledTask -TaskPath '\WorkMode\' -TaskName Check; Assert 'dry run' (Wait-For { Test-Path "$dir\data\check.txt" })
+  # Saving power. The build server has no ASUS firmware, so this is the power plan and the services.
+  $plan = { (powercfg /getactivescheme) -match '([0-9a-f-]{36})' | Out-Null; $Matches[1] }; $before = & $plan; $mine = '5b1f6d0e-3c52-4a6b-9d0a-776f726b6d64'
+  function Test-Power($line) { try { [IO.File]::ReadAllText("$dir\data\power.txt") -match "(?m)^$line" } catch { $false } }
+  Start-ScheduledTask -TaskPath '\WorkMode\' -TaskName Save; Assert 'saving power uses its own plan' (Wait-For { (Test-Power 'note=\w') -and (& $plan) -eq $mine })
+  Start-ScheduledTask -TaskPath '\WorkMode\' -TaskName Full; Assert 'full power brings the old plan back' (Wait-For { -not (Test-Path "$dir\data\power.txt") -and (& $plan) -eq $before })
+  Assert 'and removes its own' (-not ((powercfg /list) -match $mine)); Start-ScheduledTask -TaskPath '\WorkMode\' -TaskName Save; $null = Wait-For { Test-Power 'note=\w' }
+
   Start-ScheduledTask -TaskName 'WMTest-emu'; Assert 'stand-in runs' (Wait-For { (& $dummy) -eq 1 })
   Start-ScheduledTask -TaskPath '\WorkMode\' -TaskName On; Assert 'on' (Wait-For { Get-State 'phase=on' })
+  Assert 'Gaming mode has full power' ((Test-Power 'mode=game') -and (& $plan) -ne $mine)
   Start-Sleep 2; $x = Get-ScheduledTask -TaskName 'WMTest-emu'; "programs: $(& $dummy), task: $($x.State), enabled: $($x.Settings.Enabled)"; Get-CimInstance Win32_Process -Filter "Name='adb.exe'" | Format-List ProcessId, ParentProcessId, CreationDate, ExecutablePath, CommandLine, ThreadCount
   Assert 'the stand-in was stopped' ((& $dummy) -eq 0); Assert 'and stays off' ((Get-ScheduledTask -TaskName 'WMTest-emu').State -eq 'Disabled')
   Assert 'no new setup while it is on' ((Invoke-Setup) -ne 0)
@@ -29,6 +37,7 @@ try {
 
   Start-ScheduledTask -TaskPath '\WorkMode\' -TaskName On; $null = Wait-For { Get-State 'phase=on' }
   Assert 'removed while on' ((Invoke-Setup -Remove) -eq 0); Assert 'its task is on again after that' ((Get-ScheduledTask -TaskName 'WMTest-emu').State -eq 'Ready')
+  Assert 'the old plan is back' ((& $plan) -eq $before -and -not ((powercfg /list) -match $mine))
   Assert 'nothing is left' (-not (Test-Path $dir) -and -not (Get-ScheduledTask -TaskPath '\WorkMode\' -ErrorAction SilentlyContinue))
 } finally {
   foreach ($f in 'log.txt', 'failsafe.log') { if (Test-Path "$dir\data\$f") { "--- $f"; Get-Content "$dir\data\$f" } }

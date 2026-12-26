@@ -9,14 +9,15 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-// WorkModeEngine.exe on | off | check
+// WorkModeEngine.exe on | off | save | full | check
 // Turns Gaming mode on (stops the coding tools) and off (starts them again). It runs with admin rights, started by the
-// scheduled tasks \WorkMode\On, \Off and \Check, so its only settings are in engine.ini, in a folder that only admins can change.
+// scheduled tasks \WorkMode\On, \Off, \Save, \Full and \Check, so its only settings are in engine.ini, in a folder that only admins can change.
 static class EngineConfig
 {
     // Fields are writable only so that the tests can point them at dummy tasks and folders. Empty means: not on this PC.
     public static string WslTask = "", T3Task = "", EmulatorTask = "", T3Root = "", EmulatorRoot = "", Distro = "", LinuxServices = "";
     public static bool StopLinux;
+    public static int WorkPower = 2, GamingPower = 0; // ASUS power modes: 0 performance, 1 turbo, 2 silent
     public static string[] ProtectedRoots = Protected(""); // never killed, even when started by something that is being stopped
     public static string DataDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data");
     public static int StopTimeoutSec = 45, ForceWslAfterSec = 10, StartTimeoutSec = 150;
@@ -32,7 +33,7 @@ static class EngineConfig
     {
         string file = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine.ini");
         if (!File.Exists(file)) throw new FileNotFoundException("engine.ini is missing. Run gaming-mode.ps1 again.");
-        var d = Ini.Read(file, new[] { "keep", "t3_task", "t3_folder", "stop_linux", "linux_distro", "linux_task", "linux_services", "emulator_task", "emulator_folder" });
+        var d = Ini.Read(file, new[] { "keep", "t3_task", "t3_folder", "stop_linux", "linux_distro", "linux_task", "linux_services", "emulator_task", "emulator_folder", "work_power", "gaming_power" });
         Func<string, string> get = k => { string v; return d.TryGetValue(k, out v) ? v : ""; };
         string keep = get("keep"); // Work mode itself: it must live on to show the icon
         ProtectedRoots = Protected(keep == "" ? "" : keep.TrimEnd('\\') + "\\");
@@ -41,6 +42,8 @@ static class EngineConfig
         Distro = get("linux_distro"); LinuxServices = get("linux_services");
         StopLinux = get("stop_linux") == "1" && Regex.IsMatch(Distro, @"^[\w.-]+$") && Regex.IsMatch(LinuxServices, @"^[\w@. -]*$");
         WslTask = StopLinux ? get("linux_task") : "";
+        Func<string, int, int> power = (k, none) => { int i = Array.IndexOf(new[] { "performance", "turbo", "silent" }, get(k).ToLowerInvariant()); return i < 0 ? none : i; };
+        WorkPower = power("work_power", WorkPower); GamingPower = power("gaming_power", GamingPower);
     }
 }
 
@@ -59,14 +62,14 @@ static class EngineMain
                 File.WriteAllText(Path.Combine(EngineConfig.DataDir, "check.txt"), Ops.Check());
                 return 0;
             }
-            if (cmd != "on" && cmd != "off") return 2;
+            if (cmd != "on" && cmd != "off" && cmd != "save" && cmd != "full") return 2;
             if (!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)) return 5;
-            return cmd == "on" ? Ops.On() : Ops.Off();
+            return cmd == "on" ? Ops.On() : cmd == "off" ? Ops.Off() : cmd == "save" ? Saver.Save() : Saver.Full();
         }
         catch (Exception e)
         {
             Note.Write("FAILED " + cmd + ": " + e);
-            if (cmd == "check") return 1;
+            if (cmd != "on" && cmd != "off") return 1;
             try
             {
                 // After a crash the tray must offer "off", so the tasks can always be restored.
@@ -232,7 +235,7 @@ static class Ops
 {
     public static string MutexName = @"Global\WorkModeEngine";
 
-    static T Locked<T>(int waitSec, Func<T> body)
+    public static T Locked<T>(int waitSec, Func<T> body)
     {
         using (var m = new Mutex(false, MutexName))
         {
@@ -303,6 +306,7 @@ static class Ops
                 Thread.Sleep(left.Count == 0 ? 700 : 200);
             }
             problems.AddRange(left.Select(x => "Still running: " + x));
+            problems.AddRange(Saver.Restore(true));
 
             s.Phase = State.On;
             s.Ok = problems.Count == 0;
@@ -420,6 +424,7 @@ static class Ops
             b.AppendLine("  " + p);
         b.AppendLine("\r\nOFF would enable the tasks that ON disabled" + (s.Disabled.Count > 0 ? " (" + string.Join(", ", s.Disabled) + ")" : "") + " and start: " + string.Join(", ", new[] { EngineConfig.WslTask, EngineConfig.T3Task }.Where(t => t != "")) + ".");
         b.AppendLine("Health checks used by OFF, right now: Linux " + (EngineConfig.WslTask == "" ? "not checked" : Wsl.Healthy() ? "up" : "NOT up") + ", T3 Code " + (EngineConfig.T3Task == "" ? "not checked" : T3.Healthy() ? "up" : "NOT up"));
+        b.AppendLine(Saver.Check());
         return b.ToString();
     }
 }

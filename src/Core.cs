@@ -61,6 +61,46 @@ static class Ini
 
 // ---------------------------------------------------------------- state file
 
+// A file that is replaced as a whole and keeps the version before it as ".bak", so a power loss cannot lose it.
+static class SafeFile
+{
+    // Null when it does not exist or cannot be read.
+    public static string Read(string path)
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            try
+            {
+                if (!File.Exists(path)) return null;
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var r = new StreamReader(fs)) return r.ReadToEnd();
+            }
+            catch (IOException) { Thread.Sleep(40); }
+        }
+        return null;
+    }
+
+    public static void Write(string path, string text)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)); string tmp = path + ".tmp";
+        using (var fs = new FileStream(tmp, FileMode.Create))
+        {
+            byte[] b = new UTF8Encoding(false).GetBytes(text);
+            fs.Write(b, 0, b.Length);
+            fs.Flush(true);
+        }
+        for (int i = 0; ; i++)
+        {
+            try
+            {
+                if (File.Exists(path)) File.Replace(tmp, path, path + ".bak", true); else File.Move(tmp, path);
+                return;
+            }
+            catch (IOException) { if (i == 20) throw; Thread.Sleep(50); }
+        }
+    }
+}
+
 // Written by the engine (engine\Engine.cs). The dashboard only reads it.
 class State
 {
@@ -75,29 +115,15 @@ class State
     public static State Load(string dir)
     {
         string p = PathOf(dir);
-        State s = TryRead(p) ?? TryRead(p + ".bak");
+        State s = Parse(SafeFile.Read(p)) ?? Parse(SafeFile.Read(p + ".bak"));
         if (s != null) return s;
         if (File.Exists(p)) throw new IOException("The state file cannot be read: " + p);
         return new State();
     }
 
-    static State TryRead(string path)
-    {
-        for (int i = 0; i < 5; i++)
-        {
-            try
-            {
-                if (!File.Exists(path)) return null;
-                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                using (var r = new StreamReader(fs)) return Parse(r.ReadToEnd());
-            }
-            catch (IOException) { Thread.Sleep(40); }
-        }
-        return null;
-    }
-
     public static State Parse(string text)
     {
+        if (text == null) return null;
         var d = new Dictionary<string, string>();
         foreach (string line in text.Split('\n'))
         {
@@ -124,26 +150,7 @@ class State
             "\r\ndisabled=" + string.Join(";", Disabled) + "\r\nmessage=" + Message.Replace("\r", "").Replace("\n", " | ") + "\r\nend=1\r\n";
     }
 
-    public void Save(string dir)
-    {
-        Directory.CreateDirectory(dir);
-        string p = PathOf(dir), tmp = p + ".tmp";
-        using (var fs = new FileStream(tmp, FileMode.Create))
-        {
-            byte[] b = new UTF8Encoding(false).GetBytes(Serialize());
-            fs.Write(b, 0, b.Length);
-            fs.Flush(true);
-        }
-        for (int i = 0; ; i++)
-        {
-            try
-            {
-                if (File.Exists(p)) File.Replace(tmp, p, p + ".bak", true); else File.Move(tmp, p);
-                return;
-            }
-            catch (IOException) { if (i == 20) throw; Thread.Sleep(50); }
-        }
-    }
+    public void Save(string dir) { SafeFile.Write(PathOf(dir), Serialize()); }
 
     public bool Busy { get { return Phase == TurningOn || Phase == TurningOff; } }
 }

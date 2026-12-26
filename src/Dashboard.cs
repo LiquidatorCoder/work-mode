@@ -169,6 +169,8 @@ class Dashboard : Form
         {
             m.Items.Add(new ToolStripMenuItem("Turn it on by itself " + Config.AutoOffMinutes + " min after the last game", null, (o, e) => games.Enabled = !games.Enabled) { Checked = games.Enabled });
             m.Items.Add("-");
+            m.Items.Add(new ToolStripMenuItem("Save battery in Work mode", null, (o, e) => ToggleSaving()) { Checked = Config.SavePower });
+            m.Items.Add(new ToolStripMenuItem(Saving.Status()) { Enabled = false }); m.Items.Add("-");
             m.Items.Add("Show what Gaming mode stops", null, (o, e) => DryRun());
             m.Items.Add("Repair: start all work tools", null, (o, e) => RunTask("Failsafe"));
             if (EngineOld) m.Items.Add("Update Gaming mode (asks for admin rights)", null, (o, e) => Launch("Gaming mode setup", "powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(Note.Dir, "gaming-mode.ps1") + "\""));
@@ -251,6 +253,7 @@ class Dashboard : Form
     {
         if (closing) return;
         closing = true; clock.Stop(); tray.Visible = false;
+        if (Requests == null && Config.FoundGaming) try { Saving.Quit(); } catch (Exception e) { Note.Write("power: " + e.Message); }
         DesktopShell.Open(); Application.Exit();
     }
 
@@ -376,12 +379,21 @@ class Dashboard : Form
         // A switch that was cut off, for example by a power loss, is finished.
         stuck = gm.Busy && wanted == null && !EngineAlive(gm.Pid) ? stuck + 1 : 0;
         if (stuck >= 10 && rescued != gm.OpId) { rescued = gm.OpId; Note.Write("unfinished switch found: " + gm.Phase); Switch(gm.Phase == State.TurningOn); }
-        Update_();
+        Update_(); if (ticks % 5 == 0) SavePower();
         if (mode == Mode.Work && ticks % 10 == 0) EnsureGuard();
         if (toast != "" && DateTime.Now > toastUntil && !(closeLater && toast.StartsWith("Waiting"))) toast = "";
-        if (Visible && (front || DateTime.Now.Minute != minute)) { minute = DateTime.Now.Minute; Invalidate(); } // behind another window: once a minute
+        if (Visible && (front && (ticks % 2 == 0 || !OnBattery) || DateTime.Now.Minute != minute)) { minute = DateTime.Now.Minute; Invalidate(); } // behind another window: once a minute
         if (Visible && Requests != null) using (var b = new Bitmap(Width, Height)) DrawToBitmap(b, new Rectangle(0, 0, Width, Height)); // Windows does not paint a window beside the screen
     }
+    bool savingNow;
+    void SavePower()
+    {
+        if (savingNow || switching || closing || welcome || wanted != null || gm.Busy || !Config.FoundGaming || Requests != null) return;
+        bool game = gm.Phase == State.On; savingNow = true;
+        Later(() => { Saving.Step(game, Running_()); return true; }, ok => { savingNow = false; string t = Saving.News(); if (t != null && mode == Mode.Work) Say(t, false); });
+    }
+    static bool OnBattery { get { return SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline; } }
+
     static bool EngineAlive(int pid)
     {
         try { using (Process p = Process.GetProcessById(pid)) return p.ProcessName == "WorkModeEngine"; }
@@ -435,7 +447,7 @@ class Dashboard : Form
             }
             s = x; n++;
             try { BeginInvoke((Action)(() => { snap = x; Push(cpu, x.Cpu); Push(ram, 100.0 * x.RamUsed / Math.Max(1, x.RamTotal)); Push(disk, x.DiskBusy); })); } catch (InvalidOperationException) { return; }
-            Thread.Sleep(front ? 1000 : 2000);
+            Thread.Sleep((front ? 1000 : 2000) * (OnBattery ? 2 : 1)); // looking less often saves battery
         }
     }
     static void Try(Action a) { try { a(); } catch (Exception e) { Note.Write(e.GetType().Name + ": " + e.Message); } }
@@ -904,6 +916,7 @@ class Dashboard : Form
         Config.UseLook(); BackColor = Bg; Invalidate();
         try { Config.Save(Note.Dir, keysAndValues); } catch (Exception e) { Say("This change could not be saved: " + e.Message, true); }
     }
+    void ToggleSaving() { Config.SavePower = !Config.SavePower; Saving.Changed(); Keep("save_power", Config.SavePower ? "" : "off"); string t = "Full power is coming back. This can take a few seconds."; if (!Config.SavePower && !Gaming) if (mode == Mode.Work) Say(t, false); else Balloon(t, true); }
     void KeepColors() { Keep("theme", Config.Theme, "accent", Config.Accent, "background", Config.Background, "text", Config.TextColor); }
 
     static int[] ownColors = new int[0];
@@ -935,6 +948,11 @@ class Dashboard : Form
             if (hover == id) Fill(Button_, m - 12, y, iw + 24, 44, 8);
             T(v[1], F(Body, 19), Ink, m, y + 9, iw - 80); Switch_(on, m + iw - 60, y + 6);
             Tap(id, m - 12, y, iw + 24, 44, () => Keep("hide", Config.Show(part, !on))); y += 44;
+        }
+        if (Config.FoundGaming)
+        {
+            if (hover == "psave") Fill(Button_, m - 12, y, iw + 24, 44, 8);
+            T("Save battery in Work mode", F(Body, 19), Ink, m, y + 9, iw - 80); Switch_(Config.SavePower, m + iw - 60, y + 6); Tap("psave", m - 12, y, iw + 24, 44, ToggleSaving); y += 44;
         }
 
         y += 24; T("Theme", F(BodyBold, 18), Dim, m, y); y += 36;
@@ -1003,7 +1021,7 @@ class Dashboard : Form
     static void Demo(string scene, Snap s)
     {
         bool all = scene == "demo-all", basic = scene == "demo-basic";
-        Config.FoundChats = !basic && scene != "demo-nochats"; Config.FoundLinux = !basic; Config.FoundEmulator = !basic && scene != "demo-noemulator"; Config.FoundGaming = all || scene == "demo-noemulator";
+        Config.FoundChats = !basic && scene != "demo-nochats"; Config.FoundLinux = !basic; Config.FoundEmulator = !basic && scene != "demo-noemulator"; Config.FoundGaming = all || scene == "demo-noemulator" || scene == "demo-customise-all";
         Config.CiUser = all ? "runner" : ""; Config.Editor = "x"; Config.EditorName = "VS Code";
         s.Cpu = 23; s.RamTotal = 16L << 30; s.RamUsed = 9L << 30; s.DiskTotal = 512L << 30; s.DiskFree = 214L << 30; s.DiskBusy = 4; s.Network = "Wi-Fi"; s.Battery = 84; s.Charging = true; s.Volume = 0.6f;
         string[] apps = { "msedge", "Code", "node", "vmmemWSL", "MsMpEng", "dwm", "claude", "WindowsTerminal" };
@@ -1023,7 +1041,7 @@ class Dashboard : Form
     {
         if (scene.StartsWith("demo") || scene == "welcome")
         {
-            var e = new Dashboard { snap = new Snap(), welcome = scene == "welcome", tuning = scene == "demo-customise", demo = true }; Demo(scene, e.snap);
+            var e = new Dashboard { snap = new Snap(), welcome = scene == "welcome", tuning = scene.StartsWith("demo-customise"), demo = true }; Demo(scene, e.snap);
             var rn = new Random(4); double c = 23; for (int i = 0; i < 90; i++) { c = Math.Max(6, Math.Min(70, c + rn.Next(-7, 8))); Push(e.cpu, c); Push(e.ram, 54 + i * 0.03); Push(e.disk, rn.Next(10) > 7 ? rn.Next(5, 40) : 2); }
             if (e.welcome) e.focus = "start"; Save(e, file, w, h); return;
         }

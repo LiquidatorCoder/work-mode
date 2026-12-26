@@ -22,7 +22,7 @@ static class EngineTest
         DateTime began = DateTime.Now; string dir = Path.Combine(Path.GetTempPath(), "wmtest-" + Process.GetCurrentProcess().Id);
         Directory.CreateDirectory(dir);
         EngineConfig.DataDir = Path.Combine(dir, "data"); Note.Dir = EngineConfig.DataDir; Directory.CreateDirectory(Note.Dir);
-        try { Matching(); StateFile(); GameFolders(); AutoOffRules(); Integration(dir); }
+        try { Matching(); StateFile(); GameFolders(); AutoOffRules(); Power(); Integration(dir); }
         finally
         {
             foreach (string t in new[] { "WMTest-wsl", "WMTest-t3", "WMTest-emu" }) Schtasks("/delete /f /tn \\" + t);
@@ -122,6 +122,52 @@ static class EngineTest
         Check("a new session forgets the old game", !a.Tick(t.AddHours(1), "s2", false, true, 30) && !a.Seen);
     }
 
+    static void Power()
+    {
+        // Which screens allow the card to be turned off.
+        var amd = new List<string> { @"PCI\VEN_1002&DEV_1681\1" }; var both = new List<string> { amd[0], @"PCI\VEN_10DE&DEV_25A2\1" };
+        Check("graphics card: can go", Gpu.Blocker(0, 1, amd, false) == "" && Gpu.Blocker(0, -1, amd, false) == "");
+        Check("graphics card: stays when it drives a screen", Gpu.Blocker(0, 1, both, false) != "" && Gpu.Blocker(0, 0, amd, false).Contains("Armoury Crate"));
+        Check("graphics card: stays when in doubt", Gpu.Blocker(0, 1, null, false) != "" && Gpu.Blocker(0, 1, new List<string>(), false) != "" && Gpu.Blocker(0, 1, new List<string> { "" }, false) != "" && Gpu.Blocker(-1, -1, amd, false) != "");
+        Check("graphics card: stays for the emulator", Gpu.Blocker(0, 1, amd, true) != "");
+
+        string plan = "mine", dir = EngineConfig.DataDir, block = ""; bool made = false, back = true, refuse = false; var on = new HashSet<string> { "ArmouryCrateService", "GamingServices", "NVDisplay.ContainerLocalSystem", "Other" };
+        var fw = new Dictionary<uint, int> { { Asus.GpuOff, 0 }, { Asus.PowerMode, 1 } }; int nvidiaBeforeCard = 0;
+        Hw.Plan = () => plan; Hw.UsePlan = id => { if (id == Hw.WorkPlan && !made) return false; plan = id; return true; }; Hw.MakePlan = from => made = true; Hw.DeletePlan = () => made = false;
+        Hw.Get = id => fw[id]; Hw.Set = (id, v) => { if (id == Asus.GpuOff && v == 1 && refuse) return false; fw[id] = v; return true; }; Hw.GpuReady = () => back && fw[Asus.GpuOff] == 0; Hw.GpuBlocker = () => block;
+        Hw.Runs = on.Contains; Hw.StartsByItself = n => n != "Other"; Hw.Stop = n => on.Remove(n); Hw.Start = n => { if (n.StartsWith("NV") && fw[Asus.GpuOff] == 1) nvidiaBeforeCard++; on.Add(n); };
+        Ops.MutexName = @"Local\WMTestEngine"; Saver.GpuTimeoutSec = 1;
+        Func<bool> normal = () => plan == "mine" && !made && on.Count == 4 && fw[Asus.GpuOff] == 0 && fw[Asus.PowerMode] == 1 && !File.Exists(PowerState.PathOf(dir));
+
+        Check("full power with nothing to undo changes nothing", Saver.Restore(true).Count == 0 && normal());
+        Saver.Save(); PowerState p = PowerState.Load(dir);
+        Check("saving power", plan == Hw.WorkPlan && on.SetEquals(new[] { "Other" }) && fw[Asus.GpuOff] == 1 && fw[Asus.PowerMode] == 2 && p.Mode == PowerState.Work && p.Services.Count == 3 && p.Plan == "mine" && p.Asus == 1 && p.Note == "" && p.SameBoot);
+        Saver.Save(); p = PowerState.Load(dir); Check("saving twice keeps what was before", p.Plan == "mine" && p.Asus == 1 && p.Services.Count == 3);
+        Check("full power for a game", Saver.Restore(true).Count == 0 && plan == Hw.Balanced && on.Count == 4 && fw[Asus.GpuOff] == 0 && fw[Asus.PowerMode] == 0 && PowerState.Load(dir).Mode == PowerState.Game && nvidiaBeforeCard == 0);
+        Saver.Save(); Check("and back to saving", fw[Asus.GpuOff] == 1 && plan == Hw.WorkPlan && PowerState.Load(dir).Plan == "mine");
+        Check("undo everything", Saver.Full() == 0 && normal());
+
+        block = "a screen is connected to it"; Saver.Save(); p = PowerState.Load(dir);
+        Check("a card in use stays on, the rest is saved", fw[Asus.GpuOff] == 0 && on.Contains("NVDisplay.ContainerLocalSystem") && p.Note == block && fw[Asus.PowerMode] == 2);
+        Check("nothing to do while it is in use", !Saving.Needed(p, p.Plugged, false, () => false)); Check("work to do when the screen is gone", Saving.Needed(p, p.Plugged, false, () => true));
+        Check("work to do after unplugging", Saving.Needed(p, !p.Plugged, false, () => false));
+        p.Boot -= 9999; Check("work to do after a restart", Saving.Needed(p, p.Plugged, false, () => false));
+        block = ""; Saver.Save(); Check("the card goes off later", fw[Asus.GpuOff] == 1); Saver.Full();
+        refuse = true; Saver.Save(); p = PowerState.Load(dir); Check("a card that cannot be turned off is left alone", p.GpuFailed && on.Contains("NVDisplay.ContainerLocalSystem") && !p.Services.Contains("NVDisplay.ContainerLocalSystem") && !Saving.Needed(p, p.Plugged, false, () => true));
+        refuse = false; Saver.Full();
+
+        Saver.Save(); back = false; var bad = Saver.Restore(true); Check("a card that does not come back is reported and tried again", bad.Count == 1 && PowerState.Load(dir).Mode == PowerState.Work); back = true;
+        Check("the next try works", Saver.Full() == 0 && normal());
+        Saver.Save(); foreach (string f in new[] { "", ".bak" }) File.WriteAllText(PowerState.PathOf(dir) + f, "garbage");
+        Check("a damaged file: the card and the services still come back", Saver.Restore(true).Count == 0 && fw[Asus.GpuOff] == 0 && on.Count >= 4 && plan == Hw.Balanced && PowerState.Load(dir).Mode == PowerState.Game);
+        new State { Phase = State.On }.Save(dir); Saver.Save(); Check("never saves power in Gaming mode", fw[Asus.GpuOff] == 0);
+        File.Delete(State.PathOf(dir)); File.Delete(State.PathOf(dir) + ".bak"); PowerState.Delete(dir);
+        Check("refresh rate on battery", Screen_.Pick(144, new[] { 144, 60, 48 }) == 60 && Screen_.Pick(143, new[] { 143, 59, 60 }) == 60 && Screen_.Pick(143, new[] { 143, 59 }) == 59 && Screen_.Pick(60, new[] { 60, 59 }) == 0 && Screen_.Pick(144, new[] { 144 }) == 0);
+        Saver.Save(); // the switch below must bring full power back as part of ON
+        powerIsFull = () => fw[Asus.GpuOff] == 0 && plan == Hw.Balanced;
+    }
+    static Func<bool> powerIsFull;
+
     static void Schtasks(string args)
     {
         using (var p = Process.Start(new ProcessStartInfo("schtasks.exe", args) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true }))
@@ -166,6 +212,7 @@ static class EngineTest
         int rc = Ops.On();
         State s = State.Load(EngineConfig.DataDir);
         Check("ON works (" + w.ElapsedMilliseconds + " ms)", rc == 0 && s.Phase == State.On && s.Message == "Ready to play" && s.Disabled.Count == 3);
+        Check("ON brings full power", powerIsFull());
         Check("everything is gone", Count(dir + @"\t3\") + Count(dir + @"\emu\") == 0 && !EngineConfig.Tasks.Any(Sched.Enabled) && !EngineConfig.Tasks.Any(Sched.Running));
         Check("my own adb still runs", !mine.HasExited);
         string since = s.Since;
