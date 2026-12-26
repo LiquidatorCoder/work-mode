@@ -32,7 +32,7 @@ static class Config
         return l;
     }
 
-    public static bool Updates = true;
+    public static bool Updates = true, FreeMemory = true;
     public static string T3Data = "";
     public static int T3Port = 3773;
     public static string Browser = "", Editor = "", EditorName = "", Terminal = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
@@ -53,7 +53,7 @@ static class Config
     // T3 Code is only stopped when a scheduled task can start it again.
     public static bool StopsChats { get { return FoundChats && T3Task != ""; } }
 
-    static readonly string[] Keys = { "hide", "theme", "accent", "background", "text", "t3_data", "t3_port", "browser", "editor", "linux_distro", "ci_user", "emulator_folder", "emulator_task", "avd", "adb_port", "adb_device", "relay_process", "t3_task", "linux_task", "linux_services", "auto_off_minutes", "game_folders", "updates", "save_power", "work_power", "battery_power", "gaming_power", "defender_skip" };
+    static readonly string[] Keys = { "hide", "theme", "accent", "background", "text", "t3_data", "t3_port", "browser", "editor", "linux_distro", "ci_user", "emulator_folder", "emulator_task", "avd", "adb_port", "adb_device", "relay_process", "t3_task", "linux_task", "linux_services", "auto_off_minutes", "game_folders", "free_memory", "updates", "save_power", "work_power", "battery_power", "gaming_power", "defender_skip" };
     static string Home { get { return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } }
     static string Local { get { return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); } }
 
@@ -71,6 +71,7 @@ static class Config
         Theme = look("theme", Look.Themes.Select(x => x.Id).ToArray(), false); Accent = look("accent", Look.Accents.Select(x => x.Id).ToArray(), true);
         Background = look("background", new string[0], true); TextColor = look("text", new string[0], true); UseLook();
         Updates = !get("updates", "on").Equals("off", StringComparison.OrdinalIgnoreCase);
+        FreeMemory = !get("free_memory", "on").Equals("off", StringComparison.OrdinalIgnoreCase);
         // One part that cannot be read must not keep the others from showing.
         Part("chats", () => LoadChats(get));
         Part("linux", () => LoadLinux(get));

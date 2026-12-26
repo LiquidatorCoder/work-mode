@@ -21,6 +21,9 @@ static class ConfigTest
         Is("saving power is on", Config.SavePower, true); set("save_power = off\r\nwork_power = Performance\r\nbattery_power = Silent\r\ngaming_power = nope"); Is("saving power off", Config.SavePower, false); Is("power mode", Config.WorkPower + "/" + Config.BatteryPower + "/" + Config.GamingPower, "performance/silent/"); set("");
         Is("updates are on", Config.Updates, true); set("updates = Off"); Is("updates off", Config.Updates, false);
         set("emulator_folder=" + dir + "emu"); Is("folder without emulator.exe and without a task: no emulator", Config.HasEmulator, false);
+        Is("getting memory back is on", Config.FreeMemory, true); set("free_memory = Off"); Is("getting memory back off", Config.FreeMemory, false);
+        DateTime noon = new DateTime(2026, 1, 1, 12, 0, 0); Func<long, int, bool> due = (mb, ago) => Memory.Due(mb << 20, Memory.LinuxOver, noon.AddMinutes(-ago), noon, TimeSpan.FromMinutes(10));
+        Is("memory: a lot, long ago", due(3000, 11), true); Is("memory: a lot, just tried", due(3000, 9), false); Is("memory: little", due(1000, 99), false); Is("memory: the clock went back", due(3000, -60), true);
         set("linux_distro=a & calc\r\nci_user=x; reboot\r\nadb_port=99999999"); Is("unsafe distro refused", Config.HasLinux, false); Is("unsafe user refused", Config.CiUser, ""); Is("impossible port ignored", Config.AdbPort, 5037);
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         foreach (string f in new[] { "", " ", "emu", "C:\\", "C:", home, home + "\\", Path.GetDirectoryName(home), win, win + "\\System32", "C:\\Program Files", home + "\\AppData", home + "\\AppData\\Local", home + "\\AppData\\Local\\Programs", dir + "missing", win + "\\..\\" })
