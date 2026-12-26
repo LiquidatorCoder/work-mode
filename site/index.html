@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work mode: a calm dashboard instead of the Windows desktop</title>
+<meta name="description" content="Work mode is a free, full-screen dashboard that takes the place of the Windows desktop while you code. See your PC, chats, windows and Android emulator at a glance.">
+<meta name="theme-color" content="#e96f4c">
+<meta property="og:title" content="Work mode. Sit down. See everything.">
+<meta property="og:description" content="A free, full-screen dashboard that takes the place of the Windows desktop while you code.">
+<link rel="icon" href="img/icon.png">
+<link rel="preload" href="vendor/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="page.js" defer></script>
+<script type="module" src="scene.js"></script>
+</head>
+<body>
+<a class="skip" href="#install">Skip to install</a>
+<canvas id="gl" aria-hidden="true"></canvas>
+
+<header id="top"><a class="name" href="#start"><img src="img/icon.png" alt="" width="30" height="30">Work mode</a><nav><a href="#tour">Tour</a><a href="#themes">Themes</a><a href="#questions">Questions</a><a href="https://github.com/LiquidatorCoder/work-mode">GitHub</a><a class="btn small" href="#install">Install</a></nav></header>
+
+<main id="tourAll">
+<section class="hero" id="start"><h1>Sit down. See everything.</h1><p>A free full-screen dashboard for Windows. <br>Your PC's load, AI coding chats, open windows and Android emulator, all in one place.</p><div class="act"><a class="btn" href="#install">Install for free</a><button class="btn light" id="lamp" aria-pressed="false">Turn on the lamp</button></div></section>
+
+<section class="stop" id="tour"><div><h2>Is the PC keeping up?</h2><p>CPU, memory and free disk space, in numbers you can read from your chair. The line under each one shows the last minutes.</p></div></section>
+<section class="stop r"><div><h2>One chat is waiting for you</h2><p>Your running chats in <a href="https://t3.codes">T3 Code</a>, an app for AI coding agents, and which of them needs your answer.</p><p>Below are GitHub Actions jobs, if you run them on your own PC. If you use neither, this part stays hidden.</p></div></section>
+<section class="stop"><div><h2>What is open, and what is heavy</h2><p>Click a window to go to it, or close it from here. Above it are the apps that use the most memory.</p></div></section>
+<section class="stop"><div><h2>The phone lives here too</h2><p>The live screen of your Android emulator, next to everything else. One switch turns it on and off.</p></div></section>
+<section class="stop"><div><h2>Then it is evening. Go and play.</h2><p>Gaming mode stops T3 Code, WSL and the emulator and opens your normal desktop, so a game gets the whole PC. One click on the icon next to the clock starts them again.</p><p>It is optional and needs admin rights once.</p></div></section>
+<section class="stop r" id="themes"><div><h2>Make it match the room</h2><p>Or the room match it. Pick one of the six themes:</p><div class="pick" id="pick" role="group" aria-label="Theme"></div><p>You can also set your own accent, background and text colours.</p></div></section>
+</main>
+
+<section class="has"><div class="txt"><h2>It shows only what you have.</h2><p>Work mode looks for T3 Code, WSL and the Android emulator by itself. This is the same screen on a PC without them: the rest takes their place.</p><p>You can also turn parts off yourself, in <b>Customise</b>.</p></div><img src="img/basic.png" width="2560" height="1440" loading="lazy" alt="Work mode on a PC without T3 Code, Linux and the emulator. It shows CPU, memory and disk, the open windows and the apps that use the most memory."></section>
+
+<section class="way"><div class="top"><h2>One shortcut in. <br>One click out.</h2>
+<div class="keys" aria-hidden="true"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>D</kbd></div></div>
+<dl><div><dt>To Work mode</dt><dd>Press <b>Ctrl + Alt + D</b> in any app.</dd></div><div><dt>To the desktop</dt><dd>Click <b>Show desktop</b>. Your taskbar and Start menu come back.</dd></div><div><dt>If something breaks</dt><dd>A separate guard process opens the desktop again if Work mode crashes or hangs.</dd></div></dl></section>
+
+<section class="ask" id="questions"><h2>Before you sit down</h2><div>
+<details><summary>Does it close my programs?</summary><p>No. Only the taskbar, Start menu and Explorer close. Your other apps keep running.</p></details>
+<details><summary>Do I need T3 Code, Linux or the emulator?</summary><p>No. Work mode leaves out what your PC doesn't have.</p></details>
+<details><summary>Why may Windows warn me about it?</summary><p>The program is not signed, so Windows or an antivirus may warn about it. The source is open, and you can <a href="https://github.com/LiquidatorCoder/work-mode#build-it-yourself">build it yourself</a> instead.</p></details>
+<details><summary>Does it need admin rights?</summary><p>Not to install or use it. Only Gaming mode, which is optional, asks for them once when you set it up.</p></details>
+<details><summary>How does it update?</summary><p>It looks for a new release every hour, installs it and restarts by itself. It waits while you use its screen or play in Gaming mode. You can turn this off.</p></details>
+<details><summary>What does it do with my chats?</summary><p>It reads them from T3 Code's own database and never changes them. A T3 Code update can break that part.</p></details>
+<details><summary>I have two monitors. Does it cover both?</summary><p>It covers your main screen only.</p></details>
+<details><summary>How do I remove it?</summary><p>In Windows Settings, under Apps and then Installed apps. That also removes its settings.</p></details>
+</div></section>
+
+<section id="install"><h2>Put it on your desk.</h2>
+<div class="cmd"><code id="cmd" tabindex="0">irm https://github.com/LiquidatorCoder/work-mode/releases/latest/download/install.ps1 | iex</code><button class="btn" id="copy">Copy command</button></div>
+<button class="btn" id="send" hidden>Send this page to my PC</button>
+<ol><li><b>Open PowerShell</b> from the Start menu.</li><li><b>Paste the command</b> and press Enter.</li><li><b>Open Work mode</b> from the Start menu. The first time, it tells you what will happen before it closes anything.</li></ol>
+<p>Free, for 64-bit Windows 10 and 11. No admin rights needed. It is not signed yet, so Windows may warn you. <a href="https://github.com/LiquidatorCoder/work-mode/blob/main/install.ps1">Read the install script first</a>.</p>
+<footer><span>Open source, MIT license. The screens are real and show sample data.</span><a href="https://github.com/LiquidatorCoder/work-mode">Source on GitHub</a><a href="https://github.com/LiquidatorCoder/work-mode/releases/latest">Latest release</a></footer></section>
+</body>
+</html>

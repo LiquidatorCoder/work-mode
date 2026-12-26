@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work mode, tidied up</title>
+<meta name="description" content="Work mode puts the Windows desktop away while you code, and brings it back with one click.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@500;700;900&display=swap">
+<style>
+:root{color-scheme:light;--sun:#ffc51f;--ink:#17140c;--blue:#2447d8;--red:#ee4327;--pink:#ffa6cb;--green:#00cc6a}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--sun);color:var(--ink);font:500 18px/1.5 Gabarito,"Trebuchet MS",sans-serif;overflow-x:clip;position:relative}
+::selection{background:var(--ink);color:var(--sun)}
+a{color:inherit;text-underline-offset:.2em}
+:focus-visible{outline:3px solid var(--ink);outline-offset:4px;border-radius:6px}
+#gl{position:absolute;top:0;left:0;width:100%;height:100vh;height:100svh;z-index:1;pointer-events:none}
+header,.txt{position:relative;z-index:2}
+header{display:flex;gap:28px;align-items:center;padding:22px max(5vw,20px)}
+header b{font-weight:900;font-size:22px;margin-right:auto;display:flex;gap:10px;align-items:center}
+header a{text-decoration:none}header a:hover{text-decoration:underline}
+h1,h2{font-weight:900;letter-spacing:-.03em;line-height:.95;margin:0;text-wrap:balance}
+h1{font-size:clamp(52px,7.6vw,96px)}h2{font-size:clamp(36px,4.6vw,64px)}
+.hero{min-height:100svh;margin-top:-78px;padding:78px max(5vw,20px) 40px;display:flex;align-items:center}
+.hero .txt{max-width:min(46vw,600px)}
+.hero p{font-size:clamp(19px,1.6vw,23px);line-height:1.4;max-width:30ch;margin:26px 0 34px}
+/* the big switch */
+.switch{display:flex;align-items:center;gap:20px;background:none;border:0;padding:0;font:inherit;font-weight:700;font-size:22px;color:inherit;cursor:pointer;text-align:left}
+.switch i{width:132px;height:72px;border-radius:99px;background:var(--ink);position:relative;flex:none;transition:background .35s}
+.switch i::after{content:"";position:absolute;inset:8px auto 8px 8px;width:56px;border-radius:50%;background:#fff;transition:transform .5s cubic-bezier(.2,1.5,.4,1)}
+.switch[aria-checked=true] i{background:var(--green)}.switch[aria-checked=true] i::after{transform:translateX(60px)}
+.now{display:inline-block;margin-top:26px;background:var(--ink);color:#fff;font-weight:700;padding:13px 28px;border-radius:99px;text-decoration:none}.now:hover{background:var(--green)}
+.switch small{display:block;font-weight:500;font-size:16px}
+/* colour fields */
+.fields{display:grid;grid-template-columns:repeat(12,1fr);position:relative}
+.f{padding:clamp(24px,3vw,44px);display:flex;flex-direction:column;min-height:440px;position:relative}
+.f h3{font-size:clamp(26px,2.5vw,38px);line-height:1;letter-spacing:-.02em;font-weight:900;margin:0 0 10px;text-wrap:balance}
+.f p{margin:0;max-width:36ch}
+.view{flex:1;min-height:210px;margin-bottom:18px}
+.a{grid-column:span 7;background:var(--blue);color:#fff}.b{grid-column:span 5;background:var(--pink)}
+.c{grid-column:span 4;background:#fff}.d{grid-column:span 4;background:var(--ink);color:#fff}.e{grid-column:span 4;background:var(--red);color:#17140c}
+.lead{padding:clamp(70px,9vw,130px) max(5vw,20px) clamp(36px,4vw,60px);display:grid;grid-template-columns:7fr 5fr;gap:30px;align-items:end}
+.lead p{margin:0;max-width:44ch}
+.game{display:grid;grid-template-columns:1fr 1fr;background:var(--pink);min-height:86vh;align-items:center}
+.game .txt{padding:60px 5vw}.game .view{height:100%;min-height:360px;margin:0}
+.game p{max-width:44ch}
+.back{background:#fff;padding:clamp(70px,9vw,130px) max(5vw,20px)}
+.back dl{margin:44px 0 0;display:grid;gap:0}
+.back dl>div{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px;padding:24px 0;border-top:3px solid var(--ink);align-items:center}
+.back dt{font-weight:900;font-size:clamp(24px,3vw,42px);letter-spacing:-.02em;line-height:1.05}.back dd{margin:0;max-width:46ch}
+.get{background:var(--ink);color:#fff;padding:clamp(70px,9vw,130px) max(5vw,20px) 40px}
+.get ::selection{background:var(--sun);color:var(--ink)}.get :focus-visible{outline-color:var(--sun)}
+.cmd{display:flex;gap:10px;margin:36px 0 22px;background:#fff;color:var(--ink);border-radius:20px;padding:10px 10px 10px 26px;align-items:center}
+.cmd code{flex:1;overflow-x:auto;white-space:nowrap;font:500 16px/2.6 Consolas,ui-monospace,monospace}
+.cmd button{border:0;border-radius:13px;background:var(--sun);color:var(--ink);font:inherit;font-weight:700;padding:14px 22px;cursor:pointer;flex:none}.cmd button:hover{background:#ffd75c}
+.get p{max-width:62ch}
+footer{display:flex;flex-wrap:wrap;gap:12px 28px;margin-top:90px;font-size:16px}footer span{margin-right:auto}
+@media(max-width:800px),(max-aspect-ratio:1/1){header a:not(:last-child){display:none}
+.hero{align-items:flex-start;padding-top:104px;min-height:max(100svh,760px)}.hero .txt{max-width:none}.hero p{margin:16px 0 22px}
+.switch i{width:96px;height:54px}.switch i::after{width:42px;inset:6px auto 6px 6px}.switch[aria-checked=true] i::after{transform:translateX(42px)}
+.f{grid-column:1/-1!important;min-height:400px}.lead,.game,.back dl>div{grid-template-columns:minmax(0,1fr)}.back dl>div{gap:8px}.game .txt{padding-bottom:0}.cmd{flex-direction:column;align-items:stretch;padding:14px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+@media(max-width:760px){.cmd code{white-space:normal;overflow-wrap:anywhere;line-height:1.6;padding-block:8px}}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<header><b><svg width="34" height="30" viewBox="0 0 34 30" aria-hidden="true"><rect width="34" height="30" rx="8" fill="#17140c"/><path d="M8 16h4v7H8zM15 11h4v12h-4zM22 6h4v17h-4z" fill="#00cc6a"/></svg>Work mode</b><a href="#stays">What stays</a><a href="#games">Games</a><a href="#get">Install</a></header>
+
+<main>
+<section class="hero"><div class="txt">
+<h1>Put your desktop away.</h1>
+<p>Work mode closes the Windows taskbar, Start menu and Explorer while you code. One calm screen takes their place.</p>
+<button class="switch" id="sw" role="switch" aria-checked="false"><i></i><span>Work mode<small id="say">Off. Look at the state of this.</small></span></button><a class="now" href="#get">Install</a>
+</div></section>
+
+<section id="stays">
+<div class="lead txt" style="background:var(--sun);z-index:0"><h2>Only the useful things stay out.</h2><p>Work mode looks for your tools by itself. If you don't have one of them, its part is left out and the rest takes the space.</p></div>
+<div class="fields">
+<div class="f a"><div class="view" data-v="gauge"></div><div class="txt"><h3>Your PC at a glance</h3><p>CPU, memory and disk, and which apps use the most memory.</p></div></div>
+<div class="f b"><div class="view" data-v="chat"></div><div class="txt"><h3>Chats that need you</h3><p>Every running T3 Code chat, and which of them is waiting for your answer.</p></div></div>
+<div class="f c"><div class="view" data-v="windows"></div><div class="txt"><h3>Open windows</h3><p>Switch to any of them, or close it. Your apps keep running the whole time.</p></div></div>
+<div class="f d"><div class="view" data-v="term"></div><div class="txt"><h3>Linux</h3><p>Whether WSL is running and how much memory it takes. GitHub Actions jobs too, if you run your own runners in it.</p></div></div>
+<div class="f e"><div class="view" data-v="phone"></div><div class="txt"><h3>Android emulator</h3><p>Its live screen, with a switch to turn it on and off.</p></div></div>
+</div></section>
+
+<section class="game" id="games"><div class="txt"><h2>Tools away, game out.</h2><p>Gaming mode stops T3 Code, WSL and the emulator, so a game gets their memory and processor time. Click the grey icon next to the clock to start them all again.</p><p>If you forget, Work mode comes back by itself 30 minutes after your last Steam or Epic game. Gaming mode is optional and needs admin rights once.</p></div><div class="view" data-v="pad"></div></section>
+
+<section class="back"><h2>Getting it all back out</h2><dl>
+<div><dt>Show desktop</dt><dd>One button in the bottom bar. Your taskbar and Start menu come back.</dd></div>
+<div><dt>Ctrl + Alt + D</dt><dd>Takes you back to Work mode from any app.</dd></div>
+<div><dt>If it ever crashes</dt><dd>A separate guard process sees it and opens your desktop again.</dd></div>
+</dl></section>
+</main>
+
+<section class="get" id="get"><h2>Tidy up in one line.</h2>
+<div class="cmd"><code id="cmd" tabindex="0">irm https://github.com/LiquidatorCoder/work-mode/releases/latest/download/install.ps1 | iex</code><button data-copy="#cmd">Copy command</button></div>
+<p>Paste it into PowerShell, then open Work mode from the Start menu. You need 64-bit Windows 10 or 11 and no admin rights. The program is not signed, so Windows may warn about it. You can also <a href="https://github.com/LiquidatorCoder/work-mode#build-it-yourself">build it yourself</a>.</p>
+<footer><span>Work mode is free and open source, under the MIT license.</span><a href="https://github.com/LiquidatorCoder/work-mode">Source on GitHub</a><a href="https://github.com/LiquidatorCoder/work-mode/releases/latest">Latest release</a></footer></section>
+
+<script src="../kit.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+const { damp, clamp, mix, pointer } = WM, V = (x, y, z) => new THREE.Vector3(x, y, z);
+const canvas = document.getElementById('gl'), renderer = WM.renderer(THREE, canvas, { alpha: true });
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.setScissorTest(true);
+const env = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
+
+/* clay parts */
+const C = { blue: '#2447d8', red: '#ee4327', white: '#ffffff', ink: '#1d1a14', pink: '#ff9cc5', green: '#00cc6a', sun: '#ffc51f', card: '#e8a33d' }, mats = {};
+const mat = c => mats[c] ??= new THREE.MeshStandardMaterial({ color: C[c] || c, roughness: .42, metalness: 0 });
+const add = (g, geo, c, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, typeof c === 'string' ? mat(c) : c); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+const box = (w, h, d, r = .06) => new RoundedBoxGeometry(w, h, d, 4, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
+const cyl = (a, b, h, n = 40, open = false) => new THREE.CylinderGeometry(a, b, h, n, 1, open);
+const ext = (pts, d, bevel = .05) => { const s = new THREE.Shape(); pts.forEach((p, i) => i ? s.lineTo(...p) : s.moveTo(...p)); s.closePath(); const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 4 }); g.center(); return g; };
+const make = {
+  folder(c = 'blue') { const g = new THREE.Group(); add(g, box(1.5, 1.05, .12), c, 0, 0, -.1); add(g, box(.62, .3, .12), c, -.42, .52, -.1); add(g, box(1.3, .9, .05, .02), 'white', .02, .1, 0); add(g, box(1.5, .92, .12), c, 0, -.08, .13, .16); return g; },
+  bin() { const g = new THREE.Group(), m = mat('white').clone(); m.side = THREE.DoubleSide; add(g, cyl(.52, .4, 1.05, 40, true), m); add(g, cyl(.4, .4, .06), 'white', 0, -.5); add(g, new THREE.TorusGeometry(.53, .055, 12, 48), 'ink', 0, .53, 0, Math.PI / 2); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28; add(g, box(.05, .82, .05, .02), 'ink', Math.cos(a) * .47, 0, Math.sin(a) * .47, Math.sin(a) * .11, 0, -Math.cos(a) * .11); } add(g, new THREE.IcosahedronGeometry(.3, 0), 'pink', .06, .5, 0, .4, .3); return g; },
+  cursor(c = 'ink') { const g = new THREE.Group(); add(g, ext([[0, 0], [0, -1.35], [.32, -1.05], [.55, -1.56], [.8, -1.44], [.58, -.95], [.98, -.93]], .2, .06), c); return g; },
+  note(c = 'pink') { const g = new THREE.Group(); add(g, box(.95, .95, .05, .02), c, 0, 0, 0); [.2, 0, -.2].forEach((y, i) => add(g, box(i == 2 ? .36 : .62, .06, .03, .01), 'ink', i == 2 ? -.13 : 0, y, .04)); return g; },
+  bubble(c = 'white') { const g = new THREE.Group(); add(g, box(1.45, .92, .34, .16), c); add(g, new THREE.ConeGeometry(.2, .42, 4), c, -.42, -.56, 0, Math.PI, .78); for (let i = 0; i < 3; i++) add(g, new THREE.SphereGeometry(.1, 20, 14), 'ink', -.32 + i * .32, 0, .17); add(g, new THREE.SphereGeometry(.24, 24, 18), 'red', .7, .45, .06); return g; },
+  file(c = 'white') { const g = new THREE.Group(); add(g, ext([[0, 0], [.95, 0], [.95, .92], [.65, 1.25], [0, 1.25]], .06, .03), c); add(g, ext([[0, 0], [.3, 0], [0, .33]], .06, .02), 'blue', .32, .46, .07); [.1, -.12, -.34].forEach(y => add(g, box(.62, .07, .03, .01), 'blue', -.05, y, .07)); return g; },
+  ring() { const g = new THREE.Group(); add(g, new THREE.TorusGeometry(.42, .13, 20, 60, 5), 'blue'); return g; },
+  mail() { const g = new THREE.Group(); add(g, box(1.4, .95, .16, .06), 'red'); add(g, ext([[-.66, .42], [.66, .42], [0, -.14]], .04, .02), 'pink', 0, .16, .09); return g; }
+};
+make.window = (c = 'red') => { const g = new THREE.Group(); add(g, box(1.7, 1.25, .16, .08), 'white'); add(g, box(1.7, .3, .19, .08), c, 0, .49, 0); for (let i = 0; i < 3; i++) add(g, new THREE.SphereGeometry(.055, 16, 12), 'white', .42 + i * .17, .49, .1); [[0, .14, 1.3], [-.2, -.08, .9], [-.1, -.3, 1.1]].forEach(([x, y, w]) => add(g, box(w, .09, .05, .02), '#c4cade', x, y, .09)); return g; };
+
+function stage(shadow = .2) {
+  const s = new THREE.Scene(); s.environment = env; s.environmentIntensity = .62;
+  const l = new THREE.DirectionalLight('#fff4dc', 2.5); l.position.set(-5, 10, 6); l.castShadow = true; l.shadow.mapSize.set(2048, 2048); l.shadow.radius = 5; l.shadow.bias = -.0004; l.shadow.normalBias = .03;
+  Object.assign(l.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 30 }); s.add(l, l.target);
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShadowMaterial({ opacity: shadow, color: '#3a1d00' })); f.rotation.x = -Math.PI / 2; f.receiveShadow = true; s.add(f);
+  return s;
+}
+
+/* hero: a box, a mess and a switch */
+const hero = stage(), cam = new THREE.PerspectiveCamera(30, 1, .1, 80), world = new THREE.Group(); hero.add(world);
+const crate = new THREE.Group(); world.add(crate);
+const BW = 2.7, BH = 2, BD = 2.2;
+for (const [w, h, d, x, y, z] of [[BW, .1, BD, 0, .05, 0], [BW, BH, .1, 0, BH / 2, BD / 2], [BW, BH, .1, 0, BH / 2, -BD / 2], [.1, BH, BD, BW / 2, BH / 2, 0], [.1, BH, BD, -BW / 2, BH / 2, 0]]) add(crate, box(w, h, d, .04), 'blue', x, y, z);
+const label = document.createElement('canvas'); label.width = 1024; label.height = 512;
+const paint = () => { const q = label.getContext('2d'); q.clearRect(0, 0, 1024, 512); q.fillStyle = '#fff'; q.font = '900 210px Gabarito, sans-serif'; q.textAlign = 'center'; q.fillText('desktop', 512, 320); tag.needsUpdate = true; };
+const tag = new THREE.CanvasTexture(label); tag.colorSpace = THREE.SRGBColorSpace; tag.anisotropy = 8;
+const front = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), new THREE.MeshStandardMaterial({ map: tag, transparent: true, roughness: .6 })); front.position.set(0, 1.02, BD / 2 + .056); crate.add(front);
+paint(); document.fonts?.load('900 40px Gabarito').then(paint);
+const lids = [-1, 1].map(s => { const h = new THREE.Group(); h.position.set(s * BW / 2, BH + .03, 0); add(h, box(BW / 2 - .02, .08, BD, .03), 'blue', -s * BW / 4, 0, 0); crate.add(h); return { h, s, a: 1 }; });
+const bars = [.55, .95, 1.35].map((h, i) => { const m = add(crate, box(.36, h, .36, .06), 'green', -.56 + i * .56, BH + .07 + h / 2, 0); m.userData.h = h; return m; });
+
+const kinds = ['folder', 'window', 'bin', 'cursor', 'note', 'bubble', 'file', 'ring', 'mail', 'window', 'folder', 'file', 'note', 'cursor', 'mail', 'folder', 'window', 'bubble', 'file', 'ring', 'note', 'window', 'folder', 'file', 'bin', 'cursor', 'mail', 'note', 'bubble', 'file', 'folder', 'window', 'ring', 'note'];
+const tint = { folder: ['blue', 'pink', 'white'], window: ['red', 'blue', 'pink'], cursor: ['ink', 'white'], note: ['pink', 'white', 'red'], file: ['white'], bubble: ['white', 'pink'] };
+let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+const things = kinds.map((k, i) => { const m = make[k](tint[k]?.[i % tint[k].length]); m.scale.setScalar(.92); world.add(m); return { m, r: k == 'bin' ? .62 : k == 'ring' ? .5 : .64, flat: k == 'bin' ? 0 : 1, v: V(), w: V(), state: 'out', wait: 0, t: 0, from: V() }; });
+let on = false, wide = true, bounds = { x0: -3.4, x1: 3.2, z0: -3, z1: 3 };
+function burst() { things.forEach((b, i) => { const a = rnd() * 6.28, s = 2.4 + rnd() * 4.2; b.state = 'out'; b.m.visible = true; b.m.scale.setScalar(.92); b.m.position.set((rnd() - .5) * 1.2, BH + .5 + i * .11, (rnd() - .5)); b.v.set(Math.cos(a) * s, 5 + rnd() * 6.5, Math.sin(a) * s * .8 + .8); if (!b.flat) { b.v.x = i < 9 ? 6 : -6; b.v.z = 2.6; }; b.w.set(rnd() * 8 - 4, rnd() * 8 - 4, rnd() * 8 - 4); }); }
+function setOn(x) {
+  on = x; sw.setAttribute('aria-checked', on); say.textContent = on ? 'On. That is better.' : 'Off. Look at the state of this.';
+  if (on) [...things].sort((a, b) => a.m.position.length() - b.m.position.length()).forEach((b, i) => { b.state = 'in'; b.wait = WM.reduced ? 0 : i * .035; b.t = 0; b.from.copy(b.m.position); });
+  else burst();
+}
+const sw = document.getElementById('sw'), say = document.getElementById('say'); sw.onclick = () => setOn(!on);
+burst();
+const ray = new THREE.Raycaster(), ground = new THREE.Plane(V(0, 1, 0), -.5), hit = V(), q = new THREE.Quaternion(), e = new THREE.Euler(), up = V(0, 0, 1), n = V(), tmp = V();
+function step(dt) {
+  for (const b of things) {
+    const p = b.m.position;
+    if (b.state == 'in') { b.wait -= dt; if (b.wait > 0) continue; b.t = Math.min(1, b.t + dt * 1.7); const t = b.t, k = t * t * (3 - 2 * t); p.set(mix(b.from.x, 0, Math.min(1, k * 1.25)), mix(b.from.y, .6, k) + Math.sin(Math.PI * Math.min(1, t * 1.02)) * 4.2, mix(b.from.z, 0, Math.min(1, k * 1.25))); b.m.rotation.x += dt * 5; b.m.rotation.z += dt * 4; b.m.scale.setScalar(mix(.92, .5, WM.ease((t - .55) / .4))); if (t == 1) { b.state = 'gone'; b.m.visible = false; } continue; }
+    if (b.state == 'gone') continue;
+    b.v.y -= 20 * dt; p.addScaledVector(b.v, dt);
+    q.setFromEuler(e.set(b.w.x * dt, b.w.y * dt, b.w.z * dt)); b.m.quaternion.premultiply(q);
+    // lie down: turn the flat side towards the floor when close to it
+    if (p.y < b.r + .25) { const face = b.flat ? up : V(0, 1, 0); n.copy(face).applyQuaternion(b.m.quaternion); const s = n.y < 0 ? -1 : 1; tmp.set(0, s, 0); q.setFromUnitVectors(n, tmp); const id = new THREE.Quaternion().slerp(q, Math.min(1, dt * 5)); b.m.quaternion.premultiply(id); b.w.multiplyScalar(Math.exp(-5 * dt)); b.v.x *= Math.exp(-2.6 * dt); b.v.z *= Math.exp(-2.6 * dt); n.copy(face).applyQuaternion(b.m.quaternion); b.low = b.flat ? mix(.17, b.r, 1 - Math.abs(n.y)) : .52; } else b.low = b.r;
+    if (p.y < b.low) { p.y = b.low; b.v.y = Math.abs(b.v.y) > 1.4 ? -b.v.y * .32 : 0; }
+    if (p.x < bounds.x0) { p.x = bounds.x0; b.v.x = Math.abs(b.v.x) * .4; } if (p.x > bounds.x1) { p.x = bounds.x1; b.v.x = -Math.abs(b.v.x) * .4; }
+    if (!b.flat && p.z > 0 && p.y < BH && Math.abs(p.x) < 2.3) b.v.x += Math.sign(p.x || 1) * 30 * dt; // the bins don't stand in front of the label
+    if (p.z < bounds.z0) { p.z = bounds.z0; b.v.z = Math.abs(b.v.z) * .4; } if (p.z > bounds.z1) { p.z = bounds.z1; b.v.z = -Math.abs(b.v.z) * .4; }
+    const hx = BW / 2 + b.r * .8, hz = BD / 2 + b.r * .8; if (b.v.y <= 0 && p.y < BH + .3 && Math.abs(p.x) < hx && Math.abs(p.z) < hz) { const ox = hx - Math.abs(p.x), oz = hz - Math.abs(p.z); if (ox < oz) { p.x += Math.sign(p.x || 1) * Math.min(ox, dt * 9); b.v.x += Math.sign(p.x || 1) * dt * 12; } else { p.z += Math.sign(p.z || 1) * Math.min(oz, dt * 9); b.v.z += Math.sign(p.z || 1) * dt * 12; } }
+    if (pointer.seen && hitOk) { tmp.copy(p).sub(hit); tmp.y = 0; const d = tmp.length(); if (d < 1.3 && p.y < 2) { b.v.addScaledVector(tmp.normalize(), (1.3 - d) * 40 * dt); b.v.y += (1.3 - d) * 26 * dt; b.w.z += tmp.x * dt * 14; } }
+  }
+  for (let i = 0; i < things.length; i++) for (let j = i + 1; j < things.length; j++) { const a = things[i], b = things[j]; if (a.state != 'out' || b.state != 'out') continue; tmp.copy(b.m.position).sub(a.m.position); const d = tmp.length(), r = (a.r + b.r) * .84; if (d < r && d > .001) { tmp.multiplyScalar((r - d) / d * .3); a.m.position.sub(tmp); b.m.position.add(tmp); tmp.multiplyScalar(3); a.v.sub(tmp); b.v.add(tmp); } }
+}
+let hitOk = false, shut = 0;
+
+/* one small stage for each colour field */
+const models = {
+  gauge() { const g = new THREE.Group(); add(g, box(3.6, 2.3, .5, .3), 'white', 0, 1.15); add(g, new THREE.TorusGeometry(.95, .17, 20, 70, Math.PI), '#d8def3', 0, .72, .26); const a = add(g, new THREE.TorusGeometry(.95, .19, 20, 70, .72), 'red', 0, .72, .27); a.rotation.z = Math.PI - .72; const h = new THREE.Group(); h.position.set(0, .72, .34); add(h, box(.12, .86, .12, .05), 'ink', 0, .4); add(h, new THREE.SphereGeometry(.17, 24, 18), 'ink'); g.add(h); g.userData.tick = t => { const k = .23 + Math.sin(t * 1.3) * .06 + Math.sin(t * 3.7) * .03; h.rotation.z = Math.PI / 2 - k * Math.PI; }; return g; },
+  chat() { const g = new THREE.Group(), a = make.bubble('white'), b = make.bubble('blue'); a.scale.setScalar(1.35); a.position.set(-.55, 1.9, .1); b.scale.setScalar(1.05); b.position.set(.95, .72, .5); b.rotation.y = -.2; b.children[5].visible = false; g.add(a, b); g.userData.tick = t => { a.position.y = 1.95 + Math.abs(Math.sin(t * 2)) ** 3 * .16; }; return g; },
+  windows() { const g = new THREE.Group(); ['blue', 'pink', 'red'].forEach((c, i) => { const w = make.window(c); w.scale.setScalar(1.3); w.position.set(-.75 + i * .72, .84, -.8 + i * .75); w.rotation.y = -.3; g.add(w); }); return g; },
+  term() { const g = new THREE.Group(); add(g, box(3, 2.1, .3, .16), 'sun', 0, 1.05); add(g, box(2.7, 1.55, .1, .08), 'ink', 0, .92, .13); add(g, ext([[0, 0], [.42, .36], [0, .72], [-.13, .59], [.14, .36], [-.13, .13]], .1, .03), 'green', -.75, .98, .24); const c = add(g, box(.62, .13, .12, .03), 'green', .02, .7, .24); g.userData.tick = t => c.visible = WM.reduced || t % 1.1 < .65; return g; },
+  phone() { const g = new THREE.Group(); add(g, box(1.5, 2.9, .24, .12), 'ink', 0, 1.45); add(g, box(1.32, 2.68, .1, .05), 'sun', 0, 1.45, .09); add(g, box(1.05, .8, .06, .03), 'white', 0, 2.1, .14); for (let i = 0; i < 6; i++) add(g, box(.29, .29, .08, .07), ['blue', 'pink', 'white'][i % 3], -.38 + i % 3 * .38, 1.32 - Math.floor(i / 3) * .42, .14); add(g, box(.5, .07, .05, .02), 'ink', 0, .3, .14); g.rotation.x = -.12; return g; },
+  pad() { const g = new THREE.Group(), k = new THREE.Group(); k.position.y = 1.5; g.add(k); add(k, box(3.3, 1.5, .75, .36), 'blue', 0, .1); for (const s of [-1, 1]) add(k, new THREE.CapsuleGeometry(.46, 1.05, 10, 26), 'blue', s * 1.42, -.42, .1, .15, 0, s * .32); add(k, box(.8, .26, .2, .06), 'ink', -.95, .25, .38); add(k, box(.26, .8, .2, .06), 'ink', -.95, .25, .38); [[0, .28, 'red'], [.28, 0, 'sun'], [0, -.28, 'white'], [-.28, 0, 'pink']].forEach(([x, y, c]) => add(k, new THREE.SphereGeometry(.155, 24, 18), c, .95 + x, .25 + y, .4)); for (const s of [-1, 1]) { add(k, cyl(.27, .3, .2), 'ink', s * .42, -.28, .42, Math.PI / 2); add(k, cyl(.31, .31, .1), 'red', s * .42, -.28, .56, Math.PI / 2); } g.userData.tick = t => { k.position.y = 1.55 + Math.sin(t * 1.4) * .12; k.rotation.z = Math.sin(t * 1.1) * .06; }; k.rotation.x = -.35; return g; }
+};
+const views = [...document.querySelectorAll('.view')].map(el => { const s = stage(el.closest('.d') ? 0 : .26), g = models[el.dataset.v](); s.add(g); return { el, s, g, cam: new THREE.PerspectiveCamera(26, 1, .1, 50), ry: -.4, rx: 0 }; });
+
+WM.run(renderer, (dt, t) => {
+  const H = canvas.clientHeight, W = canvas.clientWidth; canvas.style.transform = `translateY(${scrollY}px)`;
+  renderer.setScissor(0, 0, W, H); renderer.setClearColor(0, 0); renderer.clear();
+  if (scrollY < H) {
+    const vy = scrollY; ray.setFromCamera({ x: pointer.x, y: 1 - (pointer.cy + vy) / H * 2 }, cam); hitOk = !!ray.ray.intersectPlane(ground, hit); world.worldToLocal(hit);
+    const s = WM.reduced ? 60 : 2; for (let i = 0; i < s; i++) step(WM.reduced ? .016 : dt / 2);
+    const done = on && things.every(b => b.state == 'gone'); shut = damp(shut, done ? 1 : 0, 7, dt);
+    for (const l of lids) l.h.rotation.z = l.s * -mix(2.15, 0, shut); // open flaps hang outwards
+    bars.forEach((m, i) => { const k = clamp(shut * 3 - 1.2 - i * .3); const b = k * (1 + Math.sin(k * Math.PI) * .25); m.visible = k > .01; m.scale.set(1, Math.max(.001, b), 1); m.position.y = BH + .07 + m.userData.h * b / 2; });
+    crate.rotation.y = damp(crate.rotation.y, -.28 + pointer.x * .06, 4, dt); crate.scale.y = 1 + Math.sin(clamp(shut) * Math.PI) * -.05;
+    renderer.setViewport(0, vy, W, H); renderer.setScissor(0, vy, W, H); renderer.render(hero, cam);
+  }
+  for (const v of views) {
+    const r = v.el.getBoundingClientRect(); if (r.bottom < 0 || r.top > H || !r.width) continue;
+    const a = r.width / r.height; v.cam.aspect = a; const d = a > 1.8 ? 7.7 : a > .95 ? 8.6 : 9.6 / a; v.cam.position.set(0, 2.9, d); v.cam.lookAt(0, 1.36, 0); v.cam.updateProjectionMatrix();
+    const px = pointer.seen ? clamp((pointer.cx - r.left - r.width / 2) / innerWidth, -1, 1) : 0, mid = (r.top + r.height / 2) / H - .5;
+    v.ry = damp(v.ry, -.3 + px * .8 + mid * .5, 4, dt); v.g.rotation.y = v.ry; v.g.userData.tick?.(t);
+    const y = H - r.bottom; renderer.setViewport(r.left, y, r.width, r.height); renderer.setScissor(r.left, y, r.width, r.height); renderer.render(v.s, v.cam);
+  }
+}, (w, h) => {
+  const a = w / h; cam.aspect = a; wide = w > 800 && w > h;
+  if (wide) { cam.position.set(0, 6.2, 15.5); cam.lookAt(0, 1.7, 0); world.position.set(Math.min(3.6, 2.12 * a), 0, 0); bounds = { x0: -3.1, x1: 3.3, z0: -3.4, z1: 3.2 }; world.scale.setScalar(1); }
+  else { cam.position.set(0, 9, 17); cam.lookAt(0, 3.7, 0); world.position.set(0, 0, 0); world.scale.setScalar(.74); bounds = { x0: -2.6, x1: 2.6, z0: -2.4, z1: 3 }; }
+  cam.updateProjectionMatrix();
+}, 1.75);
+</script>
+</body>
+</html>

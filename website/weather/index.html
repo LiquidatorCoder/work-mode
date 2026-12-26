@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work mode, today's weather</title>
+<meta name="description" content="The weather report for your PC. Work mode replaces the Windows desktop with one calm screen while you code.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
+<style>
+:root{color-scheme:light;--sky:#62c0f5;--ink:#0b2742;--sun:#ffd23f;--sea:#0e4f8f}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--sky);color:var(--ink);font:500 18px/1.55 Fredoka,"Segoe UI",sans-serif;overflow-x:clip}
+::selection{background:var(--sun)}
+a{color:inherit;text-underline-offset:.25em}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px;border-radius:8px}
+#gl{position:fixed;inset:0;width:100%;height:100vh;height:100lvh;z-index:-1}
+header{position:absolute;inset:0 0 auto;padding:24px max(5vw,20px);display:flex;gap:28px;align-items:center;z-index:2}
+header b{margin-right:auto;font-weight:600;font-size:22px}header a{text-decoration:none}header a:hover{text-decoration:underline}
+h1,h2{font-weight:600;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h1{font-size:clamp(42px,5.4vw,80px);line-height:1}h2{font-size:clamp(32px,3.7vw,54px);line-height:1.05}
+section{min-height:115svh;padding:0 max(5vw,20px);display:flex;align-items:center}
+section>div{width:min(100%,450px)}section p{margin:18px 0 0;text-wrap:pretty}
+.r{justify-content:flex-end}
+.hero{min-height:100svh;padding-top:80px;padding-bottom:30px}.hero>div{width:min(100%,520px)}.hero p{font-size:20px}
+.panel{background:#fff;border-radius:26px;padding:20px 24px 22px;margin-top:28px;max-width:440px}
+.panel output{display:block;font-weight:600;font-size:21px;margin-bottom:8px}
+.row{display:grid;grid-template-columns:86px 1fr 54px;align-items:center;gap:14px;min-height:44px}.row span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{appearance:none;width:100%;height:44px;margin:0;background:none;cursor:pointer}
+input::-webkit-slider-runnable-track{height:10px;border-radius:9px;background:#cfe9fa}input::-moz-range-track{height:10px;border-radius:9px;background:#cfe9fa}
+input::-webkit-slider-thumb{appearance:none;width:28px;height:28px;border-radius:50%;background:var(--sea);margin-top:-9px}input::-moz-range-thumb{width:28px;height:28px;border:0;border-radius:50%;background:var(--sea)}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+button,.btn{font:inherit;font-weight:600;border:0;border-radius:99px;background:#e2f2fc;color:var(--ink);padding:11px 20px;cursor:pointer;text-decoration:none}
+button:hover{background:#c4e4f8}button[aria-pressed=true]{background:var(--sun)}
+.go{display:inline-block;background:var(--ink);color:#fff;margin-top:24px;padding:13px 26px}.go:hover{background:var(--sea)}
+#get{background:var(--sea);color:#fff;display:block;min-height:0;padding-block:clamp(70px,9vw,130px) 32px}#get>div{width:auto}
+#get :focus-visible{outline-color:var(--sun)}
+.cmd{display:flex;gap:10px;background:#fff;color:var(--ink);border-radius:24px;padding:10px 10px 10px 24px;margin:34px 0 24px;align-items:center}
+.cmd code{flex:1;overflow-x:auto;white-space:nowrap;font:17px/2.6 Consolas,ui-monospace,monospace}.cmd button{background:var(--sun);flex:none}.cmd button:hover{background:#ffe07a}
+#get p{max-width:58ch}
+footer{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:90px;font-size:16px}footer span{margin-right:auto}
+@media(max-width:760px),(max-aspect-ratio:1/1){header a:not(:last-child){display:none}section{align-items:flex-start;min-height:145svh;padding-top:12svh}.r>div,#s1>div,#s4>div{background:#fff;border-radius:26px;padding:24px}.hero{padding-top:92px;min-height:190svh}.panel{margin-top:48svh}.hero p{font-size:18px}#get{padding-top:70px}.cmd{flex-direction:column;align-items:stretch;padding:14px 16px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(max-width:760px),(max-aspect-ratio:1/1){.cmd code{white-space:normal;overflow-wrap:anywhere;line-height:1.6;padding-block:8px}}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<header><b>Work mode</b><a href="#s1">Reading the sky</a><a href="#s4">Gaming mode</a><a href="#get">Install</a></header>
+<main>
+<section class="hero"><div><h1>The weather report for your PC.</h1><p>Work mode puts the Windows desktop away while you code and shows you one calm screen instead. A look at it is enough to know what kind of day your PC is having.</p>
+<div class="panel"><output id="say" for="cpu ram disk">Breezy, some cloud</output>
+<label class="row"><span>CPU</span><input type="range" id="cpu" min="0" max="100" value="23"><span id="cpuV">23%</span></label>
+<label class="row"><span>Memory</span><input type="range" id="ram" min="0" max="100" value="56"><span id="ramV">56%</span></label>
+<label class="row"><span>Disk</span><input type="range" id="disk" min="0" max="100" value="58"><span id="diskV">58%</span></label>
+<div class="btns"><button id="chat" aria-pressed="true">A chat needs you</button><button id="game" aria-pressed="false">Gaming mode</button></div></div></div></section>
+<section id="s1"><div><h2>Wind means the processor is busy.</h2><p>Work mode shows how much of your CPU is in use and draws the last minutes as a line, so a gust is easy to tell from a storm. Disk use is next to it.</p></div></section>
+<section class="r"><div><h2>Clouds are memory filling up.</h2><p>See how much is in use, and which apps use the most. If WSL is running Linux on your PC, you see its share too.</p><p>Every open window is in a list, so you can close the one that brought the rain.</p></div></section>
+<section class="r"><div><h2>The light turns when a chat needs you.</h2><p>Work mode lists your running T3 Code chats and marks the ones that wait for your answer. No light, no hurry.</p></div></section>
+<section id="s4"><div><h2>Clear skies for a game.</h2><p>Gaming mode stops T3 Code, WSL and the Android emulator, so all of that weather leaves your PC. One click on the icon next to the clock brings your tools back.</p><p>It is optional and needs admin rights once.</p></div></section>
+<section class="r"><div><h2>Your desktop is just over the hill.</h2><p><b>Show desktop</b> brings the taskbar and Start menu back. <b>Ctrl + Alt + D</b> takes you to Work mode again from any app.</p><p>If Work mode ever crashes, a separate guard process opens the desktop for you.</p></div></section>
+</main>
+<section id="get"><div><h2>Get your own forecast.</h2><div class="cmd"><code id="cmd" tabindex="0">irm https://github.com/LiquidatorCoder/work-mode/releases/latest/download/install.ps1 | iex</code><button data-copy="#cmd">Copy command</button></div>
+<p>Paste it into PowerShell, then open Work mode from the Start menu. It needs 64-bit Windows 10 or 11 and no admin rights. The program is not signed, so Windows may warn about it.</p>
+<p>The real dashboard shows numbers and lines. The island lives only on this page.</p>
+<footer><span>Free and open source, MIT license.</span><a href="https://github.com/LiquidatorCoder/work-mode">Source on GitHub</a><a href="https://github.com/LiquidatorCoder/work-mode/releases/latest">Latest release</a></footer></div></section>
+
+<script src="../kit.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const { damp, clamp, mix, pointer } = WM, V = (x, y, z) => new THREE.Vector3(x, y, z), canvas = document.getElementById('gl'), renderer = WM.renderer(THREE, canvas);
+renderer.shadowMap.enabled = true;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(25, 1, 1, 200); scene.background = new THREE.Color('#62c0f5'); scene.fog = new THREE.Fog('#62c0f5', 45, 95);
+const hemi = new THREE.HemisphereLight('#dff3ff', '#6a8f4e', 1.7), sun = new THREE.DirectionalLight('#fff1cf', 3); sun.position.set(-9, 15, 8); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = .05; sun.shadow.radius = 4; Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 45 }); scene.add(hemi, sun);
+let seed = 5; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+const mats = {}, M = (c, o) => mats[c] ??= new THREE.MeshStandardMaterial({ color: c, roughness: .85, flatShading: true, ...o });
+const isle = new THREE.Group(); scene.add(isle);
+const add = (g, geo, c, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, typeof c == 'string' ? M(c) : c); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+
+/* ground: a height for every place, so that everything stands on it */
+const R = 6.6, wob = a => 1 + Math.sin(a * 3 + 1) * .06 + Math.sin(a * 5) * .04 + Math.sin(a * 9 + 2) * .02, lake = { x: 1.9, z: 2.5, r: 1.75 };
+const height = (x, z) => { const h = 1.55 * Math.exp(-((x + 2.6) ** 2 + (z + 2.2) ** 2) / 5) + .55 * Math.exp(-((x - 4) ** 2 + (z + 1.6) ** 2) / 3) + Math.sin(x * 1.1) * Math.cos(z * .9) * .13; const d = Math.hypot(x - lake.x, z - lake.z); return h - 1.35 * WM.ease((lake.r + .35 - d) / 1.1); };
+{ const rings = 26, seg = 84, pos = [], col = [], idx = [], c = new THREE.Color(), g1 = new THREE.Color('#7ccb4d'), g2 = new THREE.Color('#58ad46'), beach = new THREE.Color('#f0d58c'), rockA = new THREE.Color('#a86d4c'), rockB = new THREE.Color('#7b4a3d');
+  for (let r = 0; r <= rings; r++) for (let s = 0; s < seg; s++) { const a = s / seg * 6.2832, d = r / rings * R * wob(a), j = r && r < rings ? (rnd() - .5) * .11 : 0, x = Math.cos(a) * d + j, z = Math.sin(a) * d + j, y = height(x, z); pos.push(x, y, z); const k = Math.hypot(x - lake.x, z - lake.z); k < lake.r + .12 ? c.copy(beach) : c.copy(g2).lerp(g1, clamp(rnd() * .5 + y * .4 + .3)); col.push(c.r, c.g, c.b); }
+  const low = [[.99, -.45], [.9, -1.3], [.72, -2.5], [.5, -3.7], [.27, -4.8], [.04, -5.7]]; low.forEach(([k, y], n) => { for (let s = 0; s < seg; s++) { const a = s / seg * 6.2832, d = R * wob(a) * k * (1 + (rnd() - .5) * .13 * (n ? 1 : .2)); pos.push(Math.cos(a) * d, y + (rnd() - .5) * .45 * (n ? 1 : .3), Math.sin(a) * d); c.copy(rockA).lerp(rockB, clamp(n / 5 + (rnd() - .5) * .5)); col.push(c.r, c.g, c.b); } });
+  const all = rings + 1 + low.length; for (let r = 0; r < all - 1; r++) for (let s = 0; s < seg; s++) { const a = r * seg + s, b = r * seg + (s + 1) % seg; idx.push(a, b, a + seg, b, b + seg, a + seg); }
+  let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g = g.toNonIndexed(); g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, flatShading: true, side: THREE.DoubleSide })); m.castShadow = m.receiveShadow = true; isle.add(m); }
+const water = add(isle, new THREE.CircleGeometry(lake.r + .5, 48), new THREE.MeshStandardMaterial({ color: '#2a8fd8', roughness: .12, metalness: .1, transparent: true, opacity: .9 }), lake.x, -.3, lake.z, -Math.PI / 2); water.castShadow = false;
+const put = (o, x, z, y = 0) => { o.position.set(x, height(x, z) + y, z); isle.add(o); return o; };
+
+/* trees: they lean with the wind */
+const trees = []; const tree = (x, z, s) => { const g = new THREE.Group(); add(g, new THREE.CylinderGeometry(.08, .12, .6, 6), '#7b4a3d', 0, .25); const c = ['#2f8f4a', '#3aa353', '#268044'][trees.length % 3]; for (let i = 0; i < 3; i++) add(g, new THREE.ConeGeometry(.62 - i * .15, .85, 7), c, 0, .8 + i * .43, 0, 0, i); g.scale.setScalar(s); trees.push(put(g, x, z)); };
+for (let i = 0; trees.length < 34 && i < 900; i++) { const a = rnd() * 6.28, d = Math.sqrt(rnd()) * 5.7, x = Math.cos(a) * d, z = Math.sin(a) * d; if (Math.hypot(x - lake.x, z - lake.z) < 2.6 || Math.hypot(x + 2.6, z + 2.2) < 1.4 || Math.hypot(x + 2.2, z - 2.4) < 1.95 || Math.hypot(x - 4, z + 1.6) < 1.4 || Math.hypot(x + .1, z - 4) < 1.3 || trees.some(t => Math.hypot(t.position.x - x, t.position.z - z) < .78)) continue; tree(x, z, .62 + rnd() * .55); }
+/* windmill */
+const mill = put(new THREE.Group(), -2.6, -2.2); mill.rotation.y = .5; add(mill, new THREE.CylinderGeometry(.5, .85, 2.6, 8), '#ffffff', 0, 1.2); add(mill, new THREE.CylinderGeometry(.53, .56, .2, 8), '#e2503c', 0, 1.75); add(mill, new THREE.ConeGeometry(.72, .8, 8), '#e2503c', 0, 2.88); add(mill, new THREE.BoxGeometry(.42, .75, .12), '#7b4a3d', 0, .3, .8, -.13); add(mill, new THREE.CylinderGeometry(.12, .12, .6, 8), '#7b4a3d', 0, 2.35, .65, Math.PI / 2);
+const blades = new THREE.Group(); blades.position.set(0, 2.35, .95); mill.add(blades); for (let i = 0; i < 4; i++) { const b = new THREE.Group(); b.rotation.z = i * Math.PI / 2; add(b, new THREE.BoxGeometry(.09, 2.15, .07), '#7b4a3d', 0, 1.05); add(b, new THREE.BoxGeometry(.5, 1.6, .04), '#fff3d6', .27, 1.25, 0, 0, .18); blades.add(b); } mill.scale.setScalar(1.12);
+/* the house where somebody is coding */
+const lit = new THREE.MeshStandardMaterial({ color: '#ffe08a', emissive: '#ffb52e', emissiveIntensity: .7 }), house = put(new THREE.Group(), -2.2, 2.4, -.05); house.rotation.y = .35; add(house, new THREE.BoxGeometry(2, 1.2, 1.5), '#fff6e6', 0, .6);
+{ const s = new THREE.Shape(); s.moveTo(-1.2, 0); s.lineTo(1.2, 0); s.lineTo(0, 1.05); s.closePath(); const g = new THREE.ExtrudeGeometry(s, { depth: 1.8, bevelEnabled: false }); g.translate(0, 0, -.9); add(house, g, '#2c62c9', 0, 1.18); } add(house, new THREE.BoxGeometry(.3, .9, .3), '#e2503c', .55, 1.95, -.3);
+add(house, new THREE.BoxGeometry(.52, .48, .06), lit, .45, .72, .76); add(house, new THREE.BoxGeometry(.42, .8, .06), '#e2503c', -.45, .4, .76); add(house, new THREE.BoxGeometry(.06, .46, .6), lit, 1.01, .72, 0);
+const smoke = Array.from({ length: 7 }, () => { const m = add(house, new THREE.IcosahedronGeometry(.17, 1), '#ffffff'); m.castShadow = false; return m; });
+/* lighthouse */
+const light = put(new THREE.Group(), 4, -1.6, -.05); [0, 1, 2, 3].forEach(i => add(light, new THREE.CylinderGeometry(.62 - i * .085 - .085, .62 - i * .085, .8, 12), i % 2 ? '#e2503c' : '#ffffff', 0, .4 + i * .8)); add(light, new THREE.CylinderGeometry(.52, .52, .1, 12), '#0b2742', 0, 3.25);
+const lampMat = new THREE.MeshStandardMaterial({ color: '#ffe08a', emissive: '#ffa000', emissiveIntensity: 0 }); add(light, new THREE.CylinderGeometry(.27, .27, .5, 12), lampMat, 0, 3.55).castShadow = false; add(light, new THREE.ConeGeometry(.44, .45, 12), '#e2503c', 0, 4.02);
+const beam = new THREE.Group(); beam.position.y = 3.55; light.add(beam); const beamMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { k: { value: 0 } }, vertexShader: 'varying float d;void main(){d=position.x/9.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying float d;uniform float k;void main(){gl_FragColor=vec4(1.,.78,.25,k*.62*pow(1.-d,1.3));}' });
+for (const s of [0, Math.PI]) { const g = new THREE.CylinderGeometry(1.15, .13, 9, 20, 1, true); g.rotateZ(-Math.PI / 2); g.translate(4.5, 0, 0); const m = new THREE.Mesh(g, beamMat); m.rotation.y = s; beam.add(m); }
+/* small boat, fence, stones */
+const boat = new THREE.Group(); isle.add(boat); { const s = new THREE.Shape(); s.moveTo(-.55, .12); s.quadraticCurveTo(0, .3, .62, .12); s.lineTo(.4, -.15); s.lineTo(-.4, -.15); const g = new THREE.ExtrudeGeometry(s, { depth: .3, bevelSize: .04, bevelThickness: .04, bevelSegments: 1 }); g.translate(0, 0, -.15); add(boat, g, '#e2503c'); add(boat, new THREE.CylinderGeometry(.025, .025, 1.1), '#7b4a3d', 0, .6); const t = new THREE.Shape(); t.moveTo(.04, .22); t.lineTo(.52, .25); t.lineTo(.04, 1.1); add(boat, new THREE.ShapeGeometry(t), new THREE.MeshStandardMaterial({ color: '#fff', side: THREE.DoubleSide })); }
+for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28; put(add(isle, new THREE.IcosahedronGeometry(.12 + rnd() * .16, 0), '#b9b3a9'), lake.x + Math.cos(a) * 2.05, lake.z + Math.sin(a) * 2.05); }
+/* balloon for gaming mode */
+const balloon = new THREE.Group(); scene.add(balloon); { const g = new THREE.SphereGeometry(1.25, 16, 14); const p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) { const k = 1 + p.getY(i) * .28; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); p.setY(i, p.getY(i) * 1.2); } g.computeVertexNormals(); add(balloon, g, '#ffd23f', 0, 1.6); const k = add(balloon, new THREE.TorusGeometry(1.24, .13, 8, 32), '#e2503c', 0, 1.6, 0, Math.PI / 2); add(balloon, new THREE.BoxGeometry(.55, .4, .55), '#7b4a3d', 0, -.55); for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) add(balloon, new THREE.CylinderGeometry(.015, .015, .75), '#0b2742', x * .25, 0, z * .25); }
+
+/* clouds */
+const cloudMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true, emissive: '#9fc4e0', emissiveIntensity: .28 }), clouds = Array.from({ length: 15 }, (_, i) => { const g = new THREE.Group(), n = 5 + i % 3; for (let k = 0; k < n; k++) { const s = .55 + Math.sin(k / (n - 1) * Math.PI) * .6 + rnd() * .18; add(g, new THREE.IcosahedronGeometry(s, 1), cloudMat, (k - (n - 1) / 2) * .72, s * .32, (rnd() - .5) * .7, rnd() * 3, rnd() * 3).receiveShadow = false; } scene.add(g); return { g, a: i * 2.4, r: 1.2 + (i * .618 % 1) * 5.4, y: 7.7 + (i * .381 % 1) * 1.6, k: 0 }; });
+const RAIN = 900, rainG = new THREE.InstancedMesh(new THREE.BoxGeometry(.022, .4, .022), new THREE.MeshBasicMaterial({ color: '#d8efff', transparent: true, opacity: .75 }), RAIN), drops = Array.from({ length: RAIN }, () => ({ a: rnd() * 6.28, r: Math.sqrt(rnd()) * 6.1, y: rnd() * 6 })), mm = new THREE.Matrix4(), qq = new THREE.Quaternion(), one = V(1, 1, 1), pp = V(); rainG.frustumCulled = false; scene.add(rainG);
+const skyIsles = [[-13, 3, -22, 1.3], [-4, -9, -30, 2.2], [22, 7, -34, 1.6]].map(([x, y, z, s]) => { const g = new THREE.Group(); add(g, new THREE.ConeGeometry(1.8, 2.6, 9), '#a86d4c', 0, -1.35, 0, Math.PI); add(g, new THREE.CylinderGeometry(1.82, 1.8, .3, 9), '#7ccb4d', 0, .05); add(g, new THREE.ConeGeometry(.45, 1.3, 7), '#2f8f4a', .5, .8, .2); add(g, new THREE.ConeGeometry(.36, 1, 7), '#3aa353', -.4, .65, .5); g.position.set(x, y, z); g.scale.setScalar(s); g.children.forEach(m => m.castShadow = m.receiveShadow = false); scene.add(g); return g; });
+
+/* controls */
+const $ = i => document.getElementById(i), ui = { cpu: 23, ram: 56, disk: 58, chat: true, game: false }, now = { cpu: 0, ram: 0, disk: 0, chat: 0, game: 0 };
+function said() { const c = ui.game ? 4 : ui.cpu, r = ui.game ? 18 : ui.ram; for (const k of ['cpu', 'ram', 'disk']) $(k + 'V').textContent = ui[k] + '%'; $('say').textContent = ui.game ? 'Clear skies, good for a game' : [c > 80 ? 'Storm' : c > 50 ? 'Strong wind' : c > 15 ? 'Breezy' : 'Still', r > 85 ? 'heavy rain' : r > 70 ? 'rain' : r > 35 ? 'some cloud' : 'clear sky'].join(', ') + (ui.chat ? ', light on' : ''); }
+for (const k of ['cpu', 'ram', 'disk']) $(k).oninput = e => { ui[k] = +e.target.value; if (ui.game) { ui.game = false; $('game').setAttribute('aria-pressed', false); } said(); };
+for (const k of ['chat', 'game']) $(k).onclick = () => { ui[k] = !ui[k]; $(k).setAttribute('aria-pressed', ui[k]); said(); }; said();
+
+/* where the camera stands for each section: angle, height, distance, point to look at, side of the window */
+const shots = [[.5, .3, 39, 0, 2, 0, .22], [-.12, .16, 19, -2.6, 2.7, -1.6, .2], [.25, -.02, 31, 0, 4.2, 0, -.24], [.95, .2, 18, 3.6, 2.6, -1.4, -.2], [.1, .16, 33, 0, 3.2, 0, .22], [2.5, .42, 32, 0, .4, 0, -.2]];
+const secs = [...document.querySelectorAll('main section')], sky = new THREE.Color(), fair = new THREE.Color('#62c0f5'), grey = new THREE.Color('#9db4c8'), tmp = new THREE.Color(); let ch = 0, small = false, W = 1, H = 1, turn = 0, wind = 0, drift = 0;
+WM.run(renderer, (dt, t) => {
+  ch = damp(ch, WM.chapter(secs), 5, dt); const i = Math.min(shots.length - 2, Math.floor(ch)), f = ch - i, s = shots[i].map((v, k) => mix(v, shots[i + 1][k], f)), show = (k, w = 1) => clamp(1 - Math.abs(ch - k) * w);
+  // each section brings its own weather
+  const gameOn = Math.max(ui.game ? 1 : 0, show(4)); now.cpu = damp(now.cpu, mix(Math.max(ui.cpu / 100, show(1) * .75), .05, gameOn), 2, dt); now.ram = damp(now.ram, mix(Math.max(ui.ram / 100, show(2) * .92), .06, gameOn), 1.6, dt); now.disk = damp(now.disk, ui.disk / 100, 3, dt); now.chat = damp(now.chat, Math.max(ui.chat ? .85 : 0, show(3)) * (1 - gameOn), 4, dt); now.game = damp(now.game, gameOn, 1.2, dt);
+  const storm = clamp(now.ram * 1.5 - .62) * .8 + clamp(now.cpu - .6) * .4; sky.copy(fair).lerp(grey, clamp(storm)); scene.background.copy(sky); scene.fog.color.copy(sky); sun.intensity = mix(3.5, 1.5, clamp(storm)); hemi.intensity = mix(2.6, 2.3, clamp(storm)); cloudMat.color.set('#ffffff').lerp(tmp.set('#8194a8'), clamp(now.ram * 1.7 - .85)); cloudMat.emissiveIntensity = mix(.3, .12, clamp(storm));
+  const a = s[0] + (small ? 0 : pointer.x * .12) + Math.sin(t * .12) * .05, d = s[2] * (small ? 1.75 : 1), e = s[1] - pointer.y * .03; cam.position.set(s[3] + Math.sin(a) * Math.cos(e) * d, s[4] + Math.sin(e) * d, s[5] + Math.cos(a) * Math.cos(e) * d); cam.lookAt(s[3], s[4], s[5]); cam.setViewOffset(W, H, small ? 0 : -s[6] * W, small ? -H * (ch < .5 ? .2 : .24) : 0, W, H);
+  turn += dt * (.15 + now.cpu * 9); blades.rotation.z = -turn; wind += dt * (1 + now.cpu * 7); drift += dt * (.04 + now.cpu * .5);
+  trees.forEach((g, k) => { const b = now.cpu * .2 + Math.sin(wind * 1.4 + k) * (.015 + now.cpu * .085); g.rotation.z = -b; g.rotation.x = b * .3; });
+  const lvl = mix(-.95, -.02, now.disk); water.position.y = lvl; const wr = mix(.62, 1, now.disk); water.scale.set(wr, wr, 1); boat.position.set(lake.x + Math.sin(t * .3) * .45, lvl + .13 + Math.sin(t * 1.7) * .03, lake.z + Math.cos(t * .23) * .3); boat.rotation.set(Math.sin(t * 1.4) * .06 * (1 + now.cpu * 3), t * .13, 0);
+  clouds.forEach((c, k) => { const want = clamp(now.ram * 13 - k); c.k = damp(c.k, want, 2.5, dt); const q = c.k; c.g.visible = q > .02; const an = c.a + drift * .35; c.g.position.set(Math.cos(an) * c.r, c.y + Math.sin(t * .5 + k) * .12, Math.sin(an) * c.r * .8); c.g.scale.setScalar(Math.max(.01, q) * 1.08); });
+  const wet = clamp((now.ram - .66) * 4); rainG.count = Math.floor(RAIN * wet); rainG.visible = rainG.count > 0; const lean = now.cpu * .5; qq.setFromEuler(new THREE.Euler(0, 0, -lean * .8)); for (let k = 0; k < rainG.count; k++) { const o = drops[k]; o.y -= dt * 11; if (o.y < 0) o.y += 6; pp.set(Math.cos(o.a) * o.r - (o.y - 3) * lean, o.y, Math.sin(o.a) * o.r); mm.compose(pp, qq, one); rainG.setMatrixAt(k, mm); } rainG.instanceMatrix.needsUpdate = true;
+  smoke.forEach((m, k) => { const u = (t * .22 + k / 7) % 1; m.position.set(.55 + u * u * (.5 + now.cpu * 3.4), 2.45 + u * 1.7, -.3); m.scale.setScalar((.35 + u * 1.3) * Math.sin(Math.min(1, u * 1.15) * Math.PI) ** .6 + .001); });
+  lampMat.emissiveIntensity = now.chat * 2.4; beamMat.uniforms.k.value = now.chat; beam.visible = now.chat > .02; beam.rotation.y = -t * .8;
+  balloon.position.set(4.6 + Math.sin(t * .3) * .6, mix(-13, 4.4, WM.ease(now.game)) + Math.sin(t * .8) * .2, 3.2); balloon.rotation.y = t * .15; balloon.visible = now.game > .02; isle.position.y = Math.sin(t * .5) * .1; const calm = clamp(Math.abs(ch - 2) * 2 - 2.4); skyIsles.forEach((g, k) => { g.visible = calm > .01; g.scale.setScalar(Math.max(.01, calm) * [1.3, 2.2, 1.6][k]); g.position.y += Math.sin(t * .4 + k * 2) * .0015; });
+  renderer.render(scene, cam);
+}, (w, h) => { W = w; H = h; small = w < 760 || w <= h; cam.aspect = w / h; cam.updateProjectionMatrix(); }, 1.75);
+</script>
+</body>
+</html>
