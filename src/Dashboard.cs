@@ -854,14 +854,17 @@ class Dashboard : Form
     static Color LimitColor(double used, Color fine) { return used >= 90 ? Red : used >= 75 ? Amber : fine; }
     static bool Over(Limit l) { return l.Resets != DateTime.MinValue && l.Resets < DateTime.UtcNow; } // a new week began and T3 Code has not asked again yet
     static string Percent(double used) { return (used > 0 && used < 1 ? "<1" : Math.Floor(used).ToString()) + "%"; }
-    // The account with the most left comes first. One without a number yet goes before those that are running out.
-    // When not all of them fit, those that are running out stay.
-    List<Limit> LimitOrder(int n) { return snap.Limits.OrderBy(l => Over(l) ? 74.5 : l.Used).ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase).Skip(Math.Max(0, snap.Limits.Count - n)).ToList(); }
+    static readonly string[] Providers = { "claudeAgent", "codex", "antigravity", "grok", "cursor" }; // cursor is Grok Build in T3 Code
+    // Always in the same place: by provider, then by name. When not all of them fit, those with the most left are dropped.
+    List<Limit> LimitOrder(int n)
+    {
+        return snap.Limits.OrderByDescending(l => Over(l) ? 0 : l.Used).Take(n).OrderBy(l => { int at = Array.IndexOf(Providers, l.Driver); return at < 0 ? Providers.Length : at; }).ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
     // T3 Code asks again every few minutes. After hours without an answer the number may be wrong.
     static bool Old(Limit l) { return (DateTime.UtcNow - l.Checked).TotalHours >= 6; }
     static string LimitReset(Limit l)
     {
-        if (Over(l)) return "not read yet"; if (Old(l)) { double h = (DateTime.UtcNow - l.Checked).TotalHours; return h < 48 ? (int)h + " h old" : (int)(h / 24) + " d old"; }
+        if (Over(l)) return l.Monthly ? "new month" : "new week"; if (Old(l)) { double h = (DateTime.UtcNow - l.Checked).TotalHours; return h < 48 ? (int)h + " h old" : (int)(h / 24) + " d old"; }
         if (l.Resets == DateTime.MinValue) return l.Monthly ? "monthly" : "";
         double min = (l.Resets - DateTime.UtcNow).TotalMinutes; if (min < 60) return "in " + Math.Max(1, (int)min) + " min";
         DateTime at = l.Resets.ToLocalTime(); double days = (at.Date - DateTime.Today).TotalDays; return days == 0 ? "today " + at.ToString("HH:mm") : days < 7 ? at.ToString("ddd HH:mm") : at.ToString("d MMM");
@@ -875,21 +878,23 @@ class Dashboard : Form
         float cell = Math.Min(116, w / n);
         foreach (Limit l in LimitOrder(n)) { LimitRing(l, x, cell); x += cell; }
     }
+    // The logo and the number take turns, two seconds each.
     void LimitRing(Limit l, float x, float w)
     {
-        const float y = 30, d = 56, thick = 5; bool over = Over(l), full = l.Used >= 100 && !over; float mid = x + w / 2, rx = mid - d / 2; Color ink = full ? Dim : Ink;
+        const float y = 38, d = 64, thick = 5; bool over = Over(l), old = Old(l) && !over, full = l.Used >= 100 && !over; float mid = x + w / 2, rx = mid - d / 2; Color ink = full ? Dim : Ink;
         if (!Skip(rx, y, d, d))
         {
             var r = new RectangleF((rx + thick / 2) * k, (y + thick / 2) * k, (d - thick) * k, (d - thick) * k); using (var p = new Pen(Line, thick * k)) g.DrawEllipse(p, r);
             if (!over && l.Used > 0) using (var p = new Pen(LimitColor(l.Used, Accent), thick * k) { StartCap = full ? LineCap.Flat : LineCap.Round, EndCap = full ? LineCap.Flat : LineCap.Round }) g.DrawArc(p, r, -90, Math.Max(1, 3.6f * (float)l.Used));
-            GraphicsPath logo = Logo.Of(l.Driver == "cursor" && l.Name.IndexOf("grok", StringComparison.OrdinalIgnoreCase) >= 0 ? "grok" : l.Driver); const float size = 24;
-            if (logo != null) using (var q = (GraphicsPath)logo.Clone()) using (var m = new Matrix(size / Logo.Size * k, 0, 0, size / Logo.Size * k, (mid - size / 2) * k, (y + (d - size) / 2) * k)) using (var b = new SolidBrush(ink)) { q.Transform(m); g.FillPath(b, q); }
-            else Middle(l.Name.Substring(0, Math.Min(1, l.Name.Length)), F(BodyBold, 20), ink, mid, y + 14, d);
+            GraphicsPath logo = Logo.Of(l.Driver == "cursor" && l.Name.IndexOf("grok", StringComparison.OrdinalIgnoreCase) >= 0 ? "grok" : l.Driver); const float size = 28;
+            if (!over && ticks / 2 % 2 == 1) Middle(Percent(l.Used), F(BodyBold, 19), old ? Dim : LimitColor(l.Used, Ink), mid, y + d / 2 - 13, d);
+            else if (logo != null) using (var q = (GraphicsPath)logo.Clone()) using (var m = new Matrix(size / Logo.Size * k, 0, 0, size / Logo.Size * k, (mid - size / 2) * k, (y + (d - size) / 2) * k)) using (var b = new SolidBrush(ink)) { q.Transform(m); g.FillPath(b, q); }
+            else Middle(l.Name.Substring(0, Math.Min(1, l.Name.Length)), F(BodyBold, 22), ink, mid, y + d / 2 - 15, d);
         }
         string extra = LimitExtra(l), when = LimitReset(l); float least = 11 / k, sp = Math.Max(14, least); Font small = F(Body, sp); // still readable on a small screen
-        if (when.StartsWith("today ") && Width_(when, small) > w - 4) when = when.Substring(6); bool old = Old(l) && !over;
-        Middle(LimitShort(l), F(Body, Math.Max(15, least)), ink, mid, y + 60, w - 8); Middle(over ? l.Monthly ? "New month" : "New week" : Percent(l.Used), F(BodyBold, over ? 16 : 18), over ? Ink : old ? Dim : LimitColor(l.Used, Ink), mid, y + 79, w);
-        Middle(when, small, l.Used >= 75 && !over && !old ? Ink : Dim, mid, y + 104, w - 4); if (extra != "") Middle(extra, small, LimitColor(l.ExtraUsed, Dim), mid, y + 104 + sp + 4, w - 4);
+        if (when.StartsWith("today ") && Width_(when, small) > w - 4) when = when.Substring(6);
+        Middle(LimitShort(l), F(Body, Math.Max(15, least)), ink, mid, y + 69, w - 8); Middle(when, small, l.Used >= 75 && !over && !old ? Ink : Dim, mid, y + 91, w - 4);
+        if (extra != "") Middle(extra, small, LimitColor(l.ExtraUsed, Dim), mid, y + 91 + sp + 4, w - 4);
     }
     // The logo tells the provider, so two accounts of the same one only need what sets them apart: "Claude (Work)" becomes "Work".
     string LimitShort(Limit l)
@@ -1147,7 +1152,7 @@ class Dashboard : Form
     {
         if (scene.StartsWith("demo") || scene == "welcome")
         {
-            var e = new Dashboard { snap = new Snap(), welcome = scene == "welcome", tuning = scene.StartsWith("demo-customise"), demo = true }; Demo(scene, e.snap);
+            var e = new Dashboard { snap = new Snap(), welcome = scene == "welcome", tuning = scene.StartsWith("demo-customise"), demo = true, ticks = scene == "demo-numbers" ? 2 : 0 }; Demo(scene, e.snap);
             var rn = new Random(4); double c = 23; for (int i = 0; i < 90; i++) { c = Math.Max(6, Math.Min(70, c + rn.Next(-7, 8))); Push(e.cpu, c); Push(e.ram, 54 + i * 0.03); Push(e.disk, rn.Next(10) > 7 ? rn.Next(5, 40) : 2); }
             if (e.welcome) e.focus = "start"; Save(e, file, w, h); return;
         }

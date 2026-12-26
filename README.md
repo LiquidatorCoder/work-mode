@@ -27,7 +27,7 @@ The taskbar, Start menu and Explorer close while Work mode is open. Your other a
 | **Open windows** | Switch to any window, or close it |
 | **App buttons** | Browser, terminal, editor, files, Task Manager and Windows Settings |
 | **Chats** | Running [T3 Code](https://t3.codes) chats, and which of them need your answer |
-| **Weekly usage** | How much of its weekly limit each AI account in T3 Code has used, such as Claude, Codex or Antigravity, and when it resets. The one with the most left comes first |
+| **Weekly usage** | How much of its weekly limit each AI account in T3 Code has used, such as Claude, Codex or Antigravity, and when it resets. Each ring shows the logo and the percentage in turn |
 | **Linux** | Whether WSL is running, and how much memory it uses. With `ci_user` set, also every job that GitHub Actions runners in it are running |
 | **Android emulator** | Its live screen, with an on/off switch |
 | **Gaming mode** | Stops all of these tools for a game and starts them again. [Optional](#gaming-mode) |
