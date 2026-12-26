@@ -6,7 +6,7 @@ $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"; $src = Get-Ch
 foreach ($t in 'ConfigTest', 'EmuTest', 'GuardTest', 'UpdateTest') {
   & $csc /nologo /platform:x64 /main:$t /r:System.Management.dll /r:Microsoft.CSharp.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "/out:$p\build\$t.exe" $src "$p\tests\$t.cs"; if ($LASTEXITCODE) { throw "$t does not compile" }
 }
-& $csc /nologo /platform:x64 /main:EngineTest /r:System.Management.dll /r:Microsoft.CSharp.dll "/out:$p\build\EngineTest.exe" "$p\src\Core.cs" "$p\src\Gaming.cs" "$p\src\Config.cs" "$p\src\Look.cs" "$p\engine\Engine.cs" "$p\tests\EngineTest.cs"; if ($LASTEXITCODE) { throw 'EngineTest does not compile' }
+& $csc /nologo /platform:x64 /main:EngineTest /r:System.Management.dll /r:Microsoft.CSharp.dll /r:System.ServiceProcess.dll "/out:$p\build\EngineTest.exe" "$p\src\Core.cs" "$p\src\Power.cs" "$p\src\Saving.cs" "$p\src\Gaming.cs" "$p\src\Config.cs" "$p\src\Look.cs" "$p\engine\Engine.cs" "$p\engine\Saver.cs" "$p\tests\EngineTest.cs"; if ($LASTEXITCODE) { throw 'EngineTest does not compile' }
 # These mostly wait, so they run side by side. The install test builds again, so it comes last.
 $runs = foreach ($t in 'ConfigTest', 'EmuTest', 'GuardTest', 'EngineTest', 'UpdateTest', 'switching') {
   $file, $arg = if ($t -eq 'switching') { 'powershell.exe', "-NoProfile -ExecutionPolicy Bypass -File `"$p\tests\switching.ps1`"" } else { "$p\build\$t.exe", "`"$p\tests\emu\$t`"" }

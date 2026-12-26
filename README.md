@@ -67,6 +67,8 @@ Your coding tools use memory and processor time that a game could use. **Turn on
 
 A grey Work mode icon then stays next to the clock. Click it to start your tools again and go back to Work mode.
 
+It also [saves battery](#saving-battery) while you work and gives full power back for a game.
+
 | Icon | Meaning |
 |---|---|
 | Grey | Gaming mode is on, Work mode is off |
@@ -88,7 +90,32 @@ If PowerShell says that the file does not exist, run the [install command](#inst
 - **Something did not start again?** Choose **Repair: start all work tools** in the same menu.
 - **Remove it:** run the same command with `-Remove` at the end.
 
-Run the command again after you change a setting for T3 Code, Linux or the emulator. If an update changed Gaming mode, the menu shows **Update Gaming mode**.
+Run the command again after you change a setting for T3 Code, Linux, the emulator, `work_power` or `gaming_power`. If an update changed Gaming mode, the menu shows **Update Gaming mode**.
+
+### Saving battery
+
+With Gaming mode set up, Work mode uses less power while you work. **Turn on Gaming mode** undoes all of it before you play.
+
+| | Work mode | Gaming mode |
+|---|---|---|
+| **NVIDIA graphics card** (ASUS laptops) | Off | On |
+| **Windows power mode** | Best power efficiency on battery, Balanced when plugged in | Best performance |
+| **Power plan** | Its own copy of your plan. On battery: no turbo speeds, and Windows' battery saver is on, which also dims the screen a little | Balanced |
+| **ASUS power mode** | Silent | Performance |
+| **Built-in screen** | About 60 Hz on battery | Your own rate |
+| **Armoury Crate, Aura lighting, Xbox and Gaming Services** | Stopped | Started again |
+| **Steam, Epic, EA, Ubisoft, Battle.net and GOG launchers** | Closed | Those that were open start again |
+
+The graphics card stays on while it is needed. Right-click the icon next to the clock to see why:
+
+- **It drives the screen:** in Armoury Crate, set the GPU mode to **Standard** and restart the PC. In **Ultimate** the card can never be turned off.
+- **A screen is connected to it:** this is usually the HDMI port. Unplug that screen and the card goes off within a few minutes.
+- **The Android emulator is running:** turn the emulator off.
+
+> [!IMPORTANT]
+> While the card is off, a screen on its port stays black. Turn off **Save battery in Work mode** in the **Customise** panel or in the menu of the icon first.
+
+Nothing is changed while a game runs. Quitting Work mode or turning the switch off puts everything back as it was.
 
 ## Settings
 
@@ -137,6 +164,7 @@ editor = C:\Program Files\Sublime Text\sublime_text.exe
 | `adb_port` | Port of the adb server | `5037` |
 | `adb_device` | Name of the emulator in adb | `emulator-5554` |
 | `updates` | `off` stops the automatic updates. **Check for updates** still works | `on` |
+| `save_power` | `off` stops [saving battery](#saving-battery) in Work mode | `on` |
 | `relay_process` | Program that runs while another computer uses the emulator | not used |
 
 For [Gaming mode](#gaming-mode):
@@ -148,6 +176,8 @@ For [Gaming mode](#gaming-mode):
 | `linux_services` | Services that must run in Linux before it counts as started, such as `ssh` | not checked |
 | `auto_off_minutes` | Minutes after the last game until Work mode comes back | `30` |
 | `game_folders` | More folders with games, separated by `;` | Steam and Epic |
+| `work_power` | ASUS power mode in Work mode: `silent`, `performance` or `turbo` | `silent` |
+| `gaming_power` | ASUS power mode in Gaming mode | `performance` |
 
 With `emulator_task`, the installer asks for admin rights once, so that you may start and stop that task. You can also run `allow-emulator-task.ps1` from the same folder later.
 
