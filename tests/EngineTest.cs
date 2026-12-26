@@ -147,6 +147,18 @@ static class EngineTest
         Saver.Save(); Check("and back to saving", fw[Asus.GpuOff] == 1 && plan == Hw.WorkPlan && PowerState.Load(dir).Plan == "mine");
         Check("undo everything", Saver.Full() == 0 && normal());
 
+        var skipped = new List<string> { @"C:\own" }; bool stuck = false;
+        Hw.Skipped = () => skipped.ToList(); Hw.Skip = (f, add) => { if (stuck) throw new Exception("refused"); if (add) skipped.Add(f); else skipped.Remove(f); };
+        Func<string> now = () => string.Join(";", skipped); EngineConfig.DefenderSkip = new List<string> { @"C:\OWN", @"C:\a", @"C:\b" };
+        Saver.Save(); Saver.Save(); Check("Defender skips the folders, once", now() == @"C:\own;C:\a;C:\b" && PowerState.Load(dir).Skipped.Count == 2);
+        EngineConfig.DefenderSkip.Remove(@"C:\b"); Saver.Save(); Check("a folder taken out of the settings is scanned again", now() == @"C:\own;C:\a");
+        stuck = true; Check("Defender does not answer: reported and kept", Saver.Restore(true).Count == 1 && PowerState.Load(dir).Skipped.Count == 1); stuck = false;
+        Check("a game: everything is scanned, except the user's own", Saver.Restore(true).Count == 0 && now() == @"C:\own" && PowerState.Load(dir).Skipped.Count == 0);
+        Saver.Save(); Check("quitting: the same", now() == @"C:\own;C:\a" && Saver.Full() == 0 && now() == @"C:\own" && normal());
+        EngineConfig.DefenderSkip = new List<string> { @"C:\a" }; Saver.Save(); foreach (string f in new[] { "", ".bak" }) File.WriteAllText(PowerState.PathOf(dir) + f, "garbage");
+        Check("a damaged file: the folders are scanned again", Saver.Full() == 0 && now() == @"C:\own");
+        EngineConfig.DefenderSkip = new List<string>(); plan = "mine"; fw[Asus.PowerMode] = 1; made = false; on.IntersectWith(new[] { "ArmouryCrateService", "GamingServices", "NVDisplay.ContainerLocalSystem", "Other" }); PowerState.Delete(dir);
+
         block = "a screen is connected to it"; Saver.Save(); p = PowerState.Load(dir);
         Check("a card in use stays on, the rest is saved", fw[Asus.GpuOff] == 0 && on.Contains("NVDisplay.ContainerLocalSystem") && p.Note == block && fw[Asus.PowerMode] == 2);
         Check("nothing to do while it is in use", !Saving.Needed(p, p.Plugged, false, () => false)); Check("work to do when the screen is gone", Saving.Needed(p, p.Plugged, false, () => true));

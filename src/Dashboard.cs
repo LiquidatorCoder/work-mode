@@ -1188,7 +1188,7 @@ static class Program
         string cmd = a.Length > 0 ? a[0] : "";
         if (cmd == "--guard") { DesktopShell.Guard(int.Parse(a[1]), a.Length > 2 ? (IntPtr)long.Parse(a[2]) : IntPtr.Zero); return 0; }
         SetProcessDPIAware();
-        if (cmd == "--engine-config") { Config.Load(Note.Dir); Config.WriteEngineIni(a[1]); return 0; }
+        if (cmd == "--engine-config") { Config.CodeFolders = T3Data.Folders; Config.Load(Note.Dir); Config.WriteEngineIni(a[1]); return 0; }
         if (cmd == "--if-gaming") try { State s = State.Load(Config.DataDir); if (s.Phase == State.Off) return 0; } catch (Exception) { }
         if (cmd == "--shot") { Config.Load(a.Length > 5 ? a[5] : a[2].StartsWith("demo") ? Path.Combine(Note.Dir, "none") : Note.Dir); // demo pictures do not show the settings of this PC
             Dashboard.Shot(a[1], a[2], int.Parse(a[3]), int.Parse(a[4])); return 0; }

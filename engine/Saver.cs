@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Management;
 using System.Runtime.InteropServices;
 using System.ServiceProcess;
 using System.Threading;
@@ -50,6 +51,24 @@ static class Hw
     public static Func<bool> GpuReady = Gpu.Ready;
     public static Func<string> GpuBlocker = () => Gpu.Blocker(EngineConfig.EmulatorRoot != "" && Procs.List().Any(p => p.Name.StartsWith("qemu-system-", StringComparison.OrdinalIgnoreCase)));
 
+    // The folders that Windows Defender skips. Only admins may see or change them.
+    public static Func<List<string>> Skipped = () =>
+    {
+        using (var s = new ManagementObjectSearcher(@"root\Microsoft\Windows\Defender", "SELECT ExclusionPath FROM MSFT_MpPreference"))
+        using (var r = s.Get()) foreach (ManagementBaseObject o in r) return ((o["ExclusionPath"] as string[]) ?? new string[0]).Select(x => x.TrimEnd('\\')).ToList();
+        return new List<string>();
+    };
+    // The same as Add-MpPreference and Remove-MpPreference.
+    public static Action<string, bool> Skip = (folder, on) =>
+    {
+        using (var c = new ManagementClass(@"root\Microsoft\Windows\Defender", "MSFT_MpPreference", null))
+        using (var p = c.GetMethodParameters(on ? "Add" : "Remove"))
+        {
+            p["ExclusionPath"] = new[] { folder };
+            using (var r = c.InvokeMethod(on ? "Add" : "Remove", p, null)) { long rc = Convert.ToInt64(r["ReturnValue"]); if (rc != 0) throw new InvalidOperationException("Windows Defender refused it, error " + rc); }
+        }
+    };
+
     public static Func<string, bool> Runs = name => { using (var s = new ServiceController(name)) try { return s.Status == ServiceControllerStatus.Running; } catch (InvalidOperationException) { return false; } };
     public static Func<string, bool> StartsByItself = name => { using (var s = new ServiceController(name)) try { return s.StartType == ServiceStartMode.Automatic; } catch (InvalidOperationException) { return false; } };
     public static Action<string> Stop = name => { using (var s = new ServiceController(name)) { s.Stop(); s.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(15)); } };
@@ -73,6 +92,26 @@ static class Saver
         Try("stopping " + name, () => { Hw.Stop(name); Note.Write("stopped " + name); });
     }
 
+    static bool Unskip(PowerState p, string folder)
+    {
+        bool ok = false; Try("Windows Defender, " + folder, () => { Hw.Skip(folder, false); ok = true; Note.Write("Windows Defender scans again: " + folder); });
+        if (ok) { p.Skipped.Remove(folder); if (!p.Damaged) p.Save(EngineConfig.DataDir); }
+        return ok;
+    }
+
+    // Folders that the user already excluded are left alone, so they are not given back later either.
+    static void SkipFolders(PowerState p)
+    {
+        foreach (string f in p.Skipped.Except(EngineConfig.DefenderSkip, StringComparer.OrdinalIgnoreCase).ToList()) Unskip(p, f); // no longer in the settings
+        if (EngineConfig.DefenderSkip.Count == 0) return;
+        List<string> now = Hw.Skipped();
+        foreach (string f in EngineConfig.DefenderSkip.Except(now, StringComparer.OrdinalIgnoreCase))
+        {
+            if (!p.Skipped.Contains(f, StringComparer.OrdinalIgnoreCase)) { p.Skipped.Add(f); p.Save(EngineConfig.DataDir); } // written down before it is done
+            Try("Windows Defender, " + f, () => { Hw.Skip(f, true); Note.Write("Windows Defender skips " + f); });
+        }
+    }
+
     public static int Save()
     {
         return Ops.Locked(90, () =>
@@ -87,6 +126,7 @@ static class Saver
             p.Mode = PowerState.Work; p.Boot = PowerState.BootNow; p.Plugged = PowerState.PluggedNow; if (!again) p.GpuFailed = false; p.Save(EngineConfig.DataDir);
 
             foreach (string s in Services) Stop(p, s);
+            Try("Windows Defender", () => SkipFolders(p));
             Try("power plan", () => { if (!Hw.MakePlan(p.Plan == "" ? Hw.Balanced : p.Plan) || !Hw.UsePlan(Hw.WorkPlan)) Note.Write("the power plan could not be used"); });
             if (p.Asus >= 0) Try("ASUS power mode", () => { if (!Hw.Set(Asus.PowerMode, EngineConfig.WorkPower)) Note.Write("the ASUS power mode was refused"); });
 
@@ -114,6 +154,8 @@ static class Saver
         var problems = new List<string>(); PowerState p = PowerState.Load(EngineConfig.DataDir);
         if (p.Mode == PowerState.None && !p.Damaged) return problems;
         Note.Write("full power, " + (game ? "for a game" : "as before") + (p.Damaged ? ", the power state file is damaged" : ""));
+        // Without a readable list, all folders in the settings are scanned again: too much protection is better than too little.
+        foreach (string f in (p.Damaged ? EngineConfig.DefenderSkip : p.Skipped).ToList()) if (!Unskip(p, f)) problems.Add("Windows Defender still skips " + f);
         if (Hw.Get(Asus.GpuOff) == 1)
         {
             bool ok = false; Try("graphics card", () => ok = Hw.Set(Asus.GpuOff, 0));
@@ -143,6 +185,7 @@ static class Saver
     {
         PowerState p = PowerState.Load(EngineConfig.DataDir); int off = Hw.Get(Asus.GpuOff); string why = Hw.GpuBlocker();
         return "\r\nTo save power, Work mode stops these services and ON starts them again:\r\n" + string.Concat(Services.Where(s => Hw.Runs(s) || p.Services.Contains(s)).Select(s => "  " + s + (p.Services.Contains(s) ? "  (stopped now)" : "") + "\r\n")) +
+            (EngineConfig.DefenderSkip.Count == 0 ? "" : "Windows Defender skips these folders in Work mode, and ON lets it scan them again:\r\n" + string.Concat(EngineConfig.DefenderSkip.Select(f => "  " + f + (p.Skipped.Contains(f, StringComparer.OrdinalIgnoreCase) ? "  (skipped now)" : "") + "\r\n"))) +
             "Graphics card: " + (off == 1 ? "off now, ON turns it on" : why == "" ? "Work mode turns it off" : "stays on: " + why) + "\r\n" +
             "Power plan now: " + Hw.Plan() + (Hw.Plan() == Hw.WorkPlan ? " (Work mode)" : "") + ", ASUS power mode now: " + Hw.Get(Asus.PowerMode);
     }
