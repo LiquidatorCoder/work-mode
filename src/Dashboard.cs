@@ -850,10 +850,10 @@ class Dashboard : Form
         return 52 + rows * 40;
     }
 
-    // ---- how much of the week each AI account has used
+    // ---- how much of the week each AI account has left
     static Color LimitColor(double used, Color fine) { return used >= 90 ? Red : used >= 75 ? Amber : fine; }
     static bool Over(Limit l) { return l.Resets != DateTime.MinValue && l.Resets < DateTime.UtcNow; } // a new week began and T3 Code has not asked again yet
-    static string Percent(double used) { return (used > 0 && used < 1 ? "<1" : Math.Floor(used).ToString()) + "%"; }
+    static string PercentLeft(double used) { double left = 100 - used; return (left > 0 && left < 1 ? "<1" : Math.Floor(left).ToString()) + "%"; }
     static readonly string[] Providers = { "claudeAgent", "codex", "antigravity", "grok", "cursor" }; // cursor is Grok Build in T3 Code
     // Always in the same place: by provider, then by name. When not all of them fit, those with the most left are dropped.
     List<Limit> LimitOrder(int n)
@@ -870,7 +870,7 @@ class Dashboard : Form
         DateTime at = l.Resets.ToLocalTime(); double days = (at.Date - DateTime.Today).TotalDays; return days == 0 ? "today " + at.ToString("HH:mm") : days < 7 ? at.ToString("ddd HH:mm") : at.ToString("d MMM");
     }
     // Another weekly limit of the same account, only when it is running out.
-    static string LimitExtra(Limit l) { return l.Extra == "" || Over(l) || l.ExtraUsed < 75 ? "" : Percent(l.ExtraUsed) + " " + l.Extra; } // the number first, because a long name is cut off
+    static string LimitExtra(Limit l) { return l.Extra == "" || Over(l) || l.ExtraUsed < 75 ? "" : PercentLeft(l.ExtraUsed) + " " + l.Extra; } // the number first, because a long name is cut off
     // Between the date and the network: a ring for each account, with the logo of its provider inside.
     void LimitsPart(float x, float w)
     {
@@ -881,20 +881,21 @@ class Dashboard : Form
     // The logo and the number take turns, two seconds each.
     void LimitRing(Limit l, float x, float w)
     {
-        const float y = 38, d = 64, thick = 5; bool over = Over(l), old = Old(l) && !over, full = l.Used >= 100 && !over; float mid = x + w / 2, rx = mid - d / 2; Color ink = full ? Dim : Ink;
+        const float y = 44, d = 52, thick = 4; bool over = Over(l), old = Old(l) && !over, full = l.Used >= 100 && !over; float mid = x + w / 2, rx = mid - d / 2; Color ink = full ? Dim : Ink;
         if (!Skip(rx, y, d, d))
         {
-            var r = new RectangleF((rx + thick / 2) * k, (y + thick / 2) * k, (d - thick) * k, (d - thick) * k); using (var p = new Pen(Line, thick * k)) g.DrawEllipse(p, r);
-            if (!over && l.Used > 0) using (var p = new Pen(LimitColor(l.Used, Accent), thick * k) { StartCap = full ? LineCap.Flat : LineCap.Round, EndCap = full ? LineCap.Flat : LineCap.Round }) g.DrawArc(p, r, -90, Math.Max(1, 3.6f * (float)l.Used));
-            GraphicsPath logo = Logo.Of(l.Driver == "cursor" && l.Name.IndexOf("grok", StringComparison.OrdinalIgnoreCase) >= 0 ? "grok" : l.Driver); const float size = 24;
-            if (!over && ticks / 2 % 2 == 1) Middle(Percent(l.Used), F(BodyBold, 19), old ? Dim : LimitColor(l.Used, Ink), mid, y + d / 2 - 13, d);
+            var r = new RectangleF((rx + thick / 2) * k, (y + thick / 2) * k, (d - thick) * k, (d - thick) * k); float left = over ? 100 : 100 - (float)l.Used; LineCap cap = left >= 100 ? LineCap.Flat : LineCap.Round;
+            using (var p = new Pen(full ? Color.FromArgb(110, Red) : Line, thick * k)) g.DrawEllipse(p, r); // nothing left: an empty ring in red
+            if (left > 0) using (var p = new Pen(over ? Dim : LimitColor(l.Used, Accent), thick * k) { StartCap = cap, EndCap = cap }) g.DrawArc(p, r, -90, Math.Max(1, 3.6f * left));
+            GraphicsPath logo = Logo.Of(l.Driver == "cursor" && l.Name.IndexOf("grok", StringComparison.OrdinalIgnoreCase) >= 0 ? "grok" : l.Driver); const float size = 19;
+            if (!over && ticks / 2 % 2 == 1) Middle(PercentLeft(l.Used), F(BodyBold, 15.5f), old ? Dim : LimitColor(l.Used, Ink), mid + 2, y + d / 2 - 10.5f, d); // Windows draws small numbers a little narrower than it measures them
             else if (logo != null) using (var q = (GraphicsPath)logo.Clone()) using (var m = new Matrix(size / Logo.Size * k, 0, 0, size / Logo.Size * k, (mid - size / 2) * k, (y + (d - size) / 2) * k)) using (var b = new SolidBrush(ink)) { q.Transform(m); g.FillPath(b, q); }
-            else Middle(l.Name.Substring(0, Math.Min(1, l.Name.Length)), F(BodyBold, 22), ink, mid, y + d / 2 - 15, d);
+            else Middle(l.Name.Substring(0, Math.Min(1, l.Name.Length)), F(BodyBold, 18), ink, mid, y + d / 2 - 12, d);
         }
         string extra = LimitExtra(l), when = LimitReset(l); float least = 11 / k, sp = Math.Max(14, least); Font small = F(Body, sp); // still readable on a small screen
         if (when.StartsWith("today ") && Width_(when, small) > w - 4) when = when.Substring(6);
-        Middle(LimitShort(l), F(Body, Math.Max(15, least)), ink, mid, y + 69, w - 8); Middle(when, small, l.Used >= 75 && !over && !old ? Ink : Dim, mid, y + 91, w - 4);
-        if (extra != "") Middle(extra, small, LimitColor(l.ExtraUsed, Dim), mid, y + 91 + sp + 4, w - 4);
+        Middle(LimitShort(l), F(Body, Math.Max(15, least)), ink, mid, y + 57, w - 8); Middle(when, small, l.Used >= 75 && !over && !old ? Ink : Dim, mid, y + 78, w - 4);
+        if (extra != "") Middle(extra, small, LimitColor(l.ExtraUsed, Dim), mid, y + 78 + sp + 4, w - 4);
     }
     // The logo tells the provider, so two accounts of the same one only need what sets them apart: "Claude (Work)" becomes "Work".
     string LimitShort(Limit l)
