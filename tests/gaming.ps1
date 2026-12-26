@@ -7,7 +7,7 @@ function Get-State($line) { try { [IO.File]::ReadAllText("$dir\data\state.txt") 
 function Invoke-Setup { powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$p\gaming-mode.ps1" @args | Out-Host; $LASTEXITCODE }
 $emu = "$env:TEMP\wm-emulator"; $null = New-Item -ItemType Directory -Force $emu, $home_; Copy-Item "$env:WINDIR\System32\PING.EXE" "$emu\adb.exe"
 [IO.File]::WriteAllText("$home_\config.ini", "emulator_folder = $emu`r`nemulator_task = \WMTest-emu`r`ndefender_skip = $emu`r`n")
-$skips = { (Get-MpPreference).ExclusionPath -contains $emu }
+$skips = { (Get-MpPreference).ExclusionPath -contains ((Get-Content "$dir\engine.ini") -match '^defender_skip=' -replace '^defender_skip=')[0] } # $emu can be a short path (RUNNER~1)
 $null = Register-ScheduledTask -Force -TaskName 'WMTest-emu' -Action (New-ScheduledTaskAction -Execute "$emu\adb.exe" -Argument '-n 9999 127.0.0.1')
 $dummy = { @(Get-Process adb -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$emu\adb.exe" }).Count }
 try {

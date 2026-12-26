@@ -65,8 +65,9 @@ static class Hw
         using (var p = c.GetMethodParameters(on ? "Add" : "Remove"))
         {
             p["ExclusionPath"] = new[] { folder };
-            using (var r = c.InvokeMethod(on ? "Add" : "Remove", p, null)) { long rc = Convert.ToInt64(r["ReturnValue"]); if (rc != 0) throw new InvalidOperationException("Windows Defender refused it, error " + rc); }
+            using (c.InvokeMethod(on ? "Add" : "Remove", p, null)) { } // the answer can be empty, so the list tells whether it worked
         }
+        for (int i = 0; Skipped().Contains(folder, StringComparer.OrdinalIgnoreCase) != on; i++) { if (i == 10) throw new InvalidOperationException("Windows Defender did not change its list"); Thread.Sleep(300); }
     };
 
     public static Func<string, bool> Runs = name => { using (var s = new ServiceController(name)) try { return s.Status == ServiceControllerStatus.Running; } catch (InvalidOperationException) { return false; } };
