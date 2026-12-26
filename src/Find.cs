@@ -10,29 +10,39 @@ using System.Windows.Forms;
 // Typing anywhere on the screen finds windows, chats, apps and actions. The Start menu is closed in Work mode, so this takes its place.
 partial class Dashboard
 {
-    class Found { public string Id, Title, Kind, Icon, Link, More = ""; public Bitmap Picture; public Action Go; public int Rank; }
+    class Found { public string Id, Title, Kind, Icon, Link, From = "", More = ""; public Bitmap Picture; public Action Go; public int Rank; public bool First; } // From: the file that holds its picture
     string find; int findAt; // null: closed
     static volatile List<Found> menu = new List<Found>(); static DateTime menuAt; static readonly Dictionary<string, Bitmap> pictures = new Dictionary<string, Bitmap>();
     const int FindRows = 8;
 
-    void Find(string text) { drawer = false; if (find == null) ReadMenu(); find = text; findAt = 0; hover = ""; focus = ""; Invalidate(); }
-    void FindClose() { find = null; hover = ""; Invalidate(); }
+    void Find(string text) { drawer = false; if (find == null) ReadMenu(); find = text; findAt = 0; hover = ""; focus = ""; Redraw(); }
+    void FindClose() { find = null; hover = ""; Redraw(); }
 
-    // The shortcuts of the Start menu. Read again when they are older than five minutes.
+    // The shortcuts of the Start menu, by name. Looked through again when that was more than five minutes ago, but only new and changed ones are opened.
+    class Link_ { public DateTime Written; public string Target = "", Icon = ""; }
+    static Dictionary<string, Link_> links = new Dictionary<string, Link_>(StringComparer.OrdinalIgnoreCase); static bool reading;
+    static readonly Regex NoApp = new Regex(@"\b(uninstall|readme|release notes|license|website|manual|documentation|help|updater|error reporter)\b", RegexOptions.IgnoreCase), Page = new Regex(@"\.(url|html?|txt|pdf|chm|rtf|md|docx?|ini|cfg)$", RegexOptions.IgnoreCase);
     void ReadMenu()
     {
-        if (demo || (DateTime.UtcNow - menuAt).TotalMinutes < 5) return; menuAt = DateTime.UtcNow;
-        Later(() =>
+        if (demo || reading || menuAt != DateTime.MinValue && Math.Abs((DateTime.UtcNow - menuAt).TotalMinutes) < 5) return; reading = true;
+        Later(ListMenu, ok => { reading = false; if (ok) menuAt = DateTime.UtcNow; if (ok && (drawer || find != null)) Redraw(); });
+    }
+    static bool ListMenu()
+    {
+        var l = new List<Found>(); var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var seen = new Dictionary<string, Link_>(StringComparer.OrdinalIgnoreCase); dynamic shell = null;
+        foreach (var root in new[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonPrograms }) foreach (string f in Links(Environment.GetFolderPath(root)))
         {
-            var l = new List<Found>(); dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-            foreach (var root in new[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonPrograms }) foreach (string f in Links(Environment.GetFolderPath(root)))
+            string name = Words.Clean(Path.GetFileNameWithoutExtension(f)); if (name == "" || NoApp.IsMatch(name) || names.Contains(name)) continue;
+            Link_ k; bool read = true; DateTime at = File.GetLastWriteTimeUtc(f);
+            if (!links.TryGetValue(f, out k) || k.Written != at)
             {
-                string name = Path.GetFileNameWithoutExtension(f); if (Regex.IsMatch(name, @"\b(uninstall|readme|release notes|license|website|manual|documentation|help|updater|error reporter)\b", RegexOptions.IgnoreCase) || l.Any(x => x.Title.Equals(name, StringComparison.OrdinalIgnoreCase))) continue;
-                string target = ""; try { target = shell.CreateShortcut(f).TargetPath ?? ""; } catch (Exception) { } if (Regex.IsMatch(target, @"\.(url|html?|txt|pdf|chm|rtf|md|docx?|ini|cfg)$", RegexOptions.IgnoreCase)) continue; // a page to read, not an app
-                l.Add(new Found { Id = "f" + f, Title = name, Kind = "App", Icon = "\uE71D", Link = f });
+                k = new Link_ { Written = at }; if (shell == null) shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+                try { dynamic s = shell.CreateShortcut(f); k.Target = s.TargetPath ?? ""; k.Icon = s.IconLocation ?? ""; } catch (Exception) { read = false; }
             }
-            menu = l; return true;
-        }, ok => Invalidate());
+            if (read) seen[f] = k; if (Page.IsMatch(k.Target)) continue; // a page to read, not an app
+            names.Add(name); l.Add(new Found { Id = "f" + f, Title = name, Kind = "App", Icon = "\uE71D", Link = f, From = IconFile(k.Icon, k.Target) });
+        }
+        links = seen; menu = l.OrderBy(x => x.Title, StringComparer.CurrentCultureIgnoreCase).ToList(); return true;
     }
     // A folder that cannot be read is left out.
     static IEnumerable<string> Links(string dir)
@@ -42,29 +52,33 @@ partial class Dashboard
     }
 
     // 0: does not match. The start of the name counts most, then the start of a word, then anywhere. Every word that was typed has to match.
-    public static int Match_(string name, string more, string typed)
+    public static int Match_(string name, string more, string typed) { typed = typed.Trim(); return Match_(name, more, typed, typed.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)); }
+    static int Match_(string name, string more, string typed, string[] words)
     {
-        string[] words = typed.Trim().ToLowerInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); string n = name.ToLowerInvariant(), all = n + " " + more.ToLowerInvariant(); if (words.Length == 0) return 1;
-        if (words.Any(w => !all.Contains(w))) return 0; string first = words[0];
-        return n == typed.Trim().ToLowerInvariant() ? 5 : n.StartsWith(first) ? 4 : Regex.IsMatch(n, @"\b" + Regex.Escape(first)) ? 3 : n.Contains(first) ? 2 : 1;
+        const StringComparison Any = StringComparison.OrdinalIgnoreCase; if (words.Length == 0) return 1;
+        foreach (string w in words) if (name.IndexOf(w, Any) < 0 && more.IndexOf(w, Any) < 0) return 0;
+        string first = words[0]; int at = name.IndexOf(first, Any); if (at < 0) return 1; if (at == 0) return name.Equals(typed, Any) ? 5 : 4;
+        for (; at > 0; at = name.IndexOf(first, at + 1, Any)) if (!char.IsLetterOrDigit(name[at - 1]) && name[at - 1] != '_') return 3; return 2;
     }
 
-    List<Found> Matches()
+    List<Found> matches; // kept until something changes
+    List<Found> Matches() { return matches ?? (matches = Search()); }
+    List<Found> Search()
     {
-        var l = new List<Found>(); string typed = find ?? "";
-        foreach (Win q in snap.Windows) { IntPtr h = q.Handle; l.Add(new Found { Id = "fw" + h, Title = q.Title, Kind = "Open window", Icon = "\uE737", Picture = q.Icon, Go = () => OpenWindows.Show(h) }); }
-        if (Config.HasChats) foreach (Chat c in snap.Chats.OrderByDescending(c => c.NeedsYou)) { Chat q = c; l.Add(new Found { Id = "fc" + c.Id + "/" + l.Count, Title = c.Title, More = c.Project, Rank = c.NeedsYou ? 1 : 0, Kind = c.NeedsYou ? "Needs your answer" : "Chat in " + c.Project, Icon = "\uE8BD", Go = () => OpenChat(q) }); }
-        foreach (Shortcut s in Apps_()) l.Add(new Found { Id = "fa" + s.Name, Title = s.Name, More = s.More, Kind = "App", Icon = s.Icon, Go = s.Go });
-        if (typed.Trim() != "")
+        var l = new List<Found>(); string typed = (find ?? "").Trim(); string[] words = typed.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        Action<Found> add = f => { int m = Match_(f.Title, f.More, typed, words); if (m > 0) { f.Rank = 2 * m + (f.First ? 3 : 0); l.Add(f); } }; // a chat that waits for an answer moves up
+        foreach (Win q in snap.Windows) { IntPtr h = q.Handle; add(new Found { Id = "fw" + h, Title = q.Title, Kind = "Open window", Icon = "\uE737", Picture = q.Icon, Go = () => OpenWindows.Show(h) }); }
+        if (Config.HasChats) { int n = 0; foreach (Chat c in snap.Chats.OrderByDescending(c => c.NeedsYou)) { Chat q = c; add(new Found { Id = "fc" + c.Id + "/" + n++, Title = c.Title, More = c.Project, First = c.NeedsYou, Kind = c.NeedsYou ? "Needs your answer" : "Chat in " + c.Project, Icon = "\uE8BD", Go = () => OpenChat(q) }); } }
+        var own = new HashSet<string>(StringComparer.OrdinalIgnoreCase); foreach (Shortcut s in Apps_()) { own.Add(s.Name); add(new Found { Id = "fa" + s.Name, Title = s.Name, More = s.More, Kind = "App", Icon = s.Icon, Go = s.Go }); }
+        if (typed != "")
         {
-            foreach (Found f in menu) if (!l.Any(x => x.Kind == "App" && x.Title.Equals(f.Title, StringComparison.OrdinalIgnoreCase))) { string file = f.Link, name = f.Title; f.Go = () => Launch(name, file, ""); l.Add(f); }
-            Action<string, string, string, Action> act = (name, icon, more, go) => l.Add(new Found { Id = "fd" + name, Title = name, Kind = "Action", Icon = icon, More = more, Go = go });
+            foreach (Found f in menu) if (!own.Contains(f.Title)) { string file = f.Link, name = f.Title; f.Go = () => Launch(name, file, ""); add(f); }
+            Action<string, string, string, Action> act = (name, icon, more, go) => add(new Found { Id = "fd" + name, Title = name, Kind = "Action", Icon = icon, More = more, Go = go });
             act("Show desktop", "\uE7F4", "windows taskbar", () => ToDesktop(Mode.Desktop)); act("Customise Work mode", "\uE790", "theme colours panels", () => Tune(true));
-            if (typed.Trim().Length > 2) { act("Shut down", "\uE7E8", "power off", PowerMenu); act("Restart", "\uE777", "power reboot", PowerMenu); } // not by accident
+            if (typed.Length > 2) { act("Shut down", "\uE7E8", "power off", PowerMenu); act("Restart", "\uE777", "power reboot", PowerMenu); } // not by accident
             if (Config.HasGaming && !GameBusy) act("Turn on Gaming mode", "\uE7FC", "play", GamingOn); if (Config.HasEmulator && !emuBusy) act(snap.EmulatorBytes > 0 ? "Turn off the Android emulator" : "Turn on the Android emulator", "\uE8EA", "phone", EmulatorToggle);
         }
-        foreach (Found f in l) { int m = Match_(f.Title, f.More, typed); f.Rank = m == 0 ? 0 : 2 * m + 3 * f.Rank; } // a chat that waits for an answer moves up
-        return l.Where(f => f.Rank > 0).OrderByDescending(f => f.Rank).Take(FindRows).ToList(); // equal ones keep the order from above
+        return l.OrderByDescending(f => f.Rank).Take(FindRows).ToList(); // equal ones keep the order from above
     }
 
     void Open_(Found f) { FindClose(); f.Go(); }
@@ -72,27 +86,29 @@ partial class Dashboard
     // Icons are looked up on the side, only for what is on the screen.
     Bitmap Picture(Found f)
     {
-        if (f.Picture != null || f.Link == null) return f.Picture; string link = f.Link;
-        lock (pictures) { Bitmap b; if (pictures.TryGetValue(link, out b)) return b; pictures[link] = null; }
-        Later(() => LoadPicture(link), ok => { if (ok) Invalidate(); }); return null;
+        if (f.Picture != null || string.IsNullOrEmpty(f.From)) return f.Picture; string from = f.From;
+        lock (pictures) { Bitmap b; if (pictures.TryGetValue(from, out b)) return b; pictures[from] = null; }
+        Later(() => LoadPicture(from), ok => { if (ok) Redraw(); }); return null;
     }
     // For an app without a picture of its own.
     void Letter(string name, float x, float y, float size) { Fill(ButtonHot, x, y, size, size, 7); Middle(name.Substring(0, 1).ToUpper(), F(BodyBold, size * 0.52f), Soft, x + size / 2, y + size * 0.15f, size); }
-    static bool LoadPicture(string link)
-    {
-        string from = IconFile(link); if (from == "") return false; using (Icon i = Icon.ExtractAssociatedIcon(from)) { Bitmap b = i.ToBitmap(); lock (pictures) pictures[link] = b; } return true;
-    }
+    static bool LoadPicture(string from) { Bitmap b = OpenWindows.IconIn(from); lock (pictures) pictures[from] = b; return b != null; }
 
     // Windows gives a shortcut itself only the picture of an empty page, so the picture comes from the program it opens. Empty when there is none.
-    static string IconFile(string link)
+    // Only from a drive of this PC: asking a server for a picture would send it the user's sign-in, and could take minutes.
+    public static string IconFile(string icon, string target)
     {
-        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")), l = shell.CreateShortcut(link); string icon = l.IconLocation, target = l.TargetPath;
-        return new[] { Regex.Replace(icon ?? "", @",-?\d+$", ""), target ?? "" }.Select(f => Environment.ExpandEnvironmentVariables(f.Trim('"', ' '))).FirstOrDefault(f => Regex.IsMatch(f, @"\.(exe|ico)$", RegexOptions.IgnoreCase) && File.Exists(f)) ?? "";
+        foreach (string x in new[] { Regex.Replace(icon, @",-?\d+$", ""), target })
+        {
+            string f = Environment.ExpandEnvironmentVariables(x.Trim('"', ' ')); if (!Regex.IsMatch(f, @"^[a-z]:\\.*\.(exe|ico)\z", RegexOptions.IgnoreCase)) continue;
+            try { if (new DriveInfo(f.Substring(0, 1)).DriveType != DriveType.Network && File.Exists(f)) return f; } catch (Exception) { }
+        }
+        return "";
     }
 
     void FindPart(float W, float H)
     {
-        using (var b = new SolidBrush(Color.FromArgb(Look.Now.Light ? 110 : 170, 6, 7, 9))) g.FillRectangle(b, 0, 0, W * k + 1, H * k + 1);
+        Veil(Color.FromArgb(Look.Now.Light ? 110 : 170, 6, 7, 9), 0, H + 1, W);
         hits.Clear(); List<Found> l = Matches(); findAt = Math.Max(0, Math.Min(findAt, l.Count - 1)); const float w = 760, row = 58, head = 72; float x = (W - w) / 2, y = 26, h = head + Math.Max(1, l.Count) * row + 14 + 40;
         Fill(Panel, x, y, w, h, 20); Outline(Button_, x, y, w, h, 20, 1); T("\uE721", F(Icons, 22), Dim, x + 28, y + 25);
         Font f = F(Body, 24); string shown = find; while (shown.Length > 1 && Width_(shown, f) > w - 110) shown = shown.Substring(1); // the end stays in view
@@ -101,7 +117,7 @@ partial class Dashboard
         for (int i = 0; i < l.Count; i++, y += row)
         {
             Found q = l[i]; bool on = i == findAt; if (on) Fill(Button_, x + 10, y, w - 20, row - 4, 12); Bitmap pic = Picture(q);
-            if (pic != null) g.DrawImage(pic, (x + 28) * k, (y + 14) * k, 26 * k, 26 * k); else if (q.Link != null) Letter(q.Title, x + 28, y + 14, 26); else T(q.Icon, F(Icons, 22), on ? Ink : Dim, x + 30, y + 16);
+            if (pic != null) Image_(pic, x + 28, y + 14, 26); else if (q.Link != null) Letter(q.Title, x + 28, y + 14, 26); else T(q.Icon, F(Icons, 22), on ? Ink : Dim, x + 30, y + 16);
             float kw = Math.Min(230, Width_(q.Kind, F(Body, 16)) + 1); T(q.Title, F(on ? BodyBold : Body, 19), on ? Ink : Soft, x + 72, y + 14, w - 72 - kw - 60); T(q.Kind, F(Body, 16), q.Kind == "Needs your answer" ? Amber : Dim, x + w - 28 - kw, y + 17, kw); Tap(q.Id, x + 10, y, w - 20, row - 4, () => Open_(q));
         }
         if (l.Count == 0) y += row; T("\u2191\u2193 Move    Enter Open    Esc Close", F(Body, 15), Dim, x + 28, y + 12);
@@ -110,14 +126,14 @@ partial class Dashboard
     // ---------------------------------------------------------------- the drawer: every app, over the button that opens it
 
     bool drawer; int drawerRow, drawerMax, drawerSeen = 6; float drawerTop; const int DrawerColumns = 4; // it opens below the CPU, memory and disk, so those stay in view
-    void Drawer(bool open) { drawer = open; drawerRow = 0; hover = ""; focus = ""; if (open) ReadMenu(); Invalidate(); }
-    void DrawerScroll(int rows) { int to = Math.Max(0, Math.Min(drawerMax, drawerRow + rows)); if (to != drawerRow) { drawerRow = to; hover = ""; Invalidate(); } }
+    void Drawer(bool open) { drawer = open; drawerRow = 0; hover = ""; focus = ""; if (open) ReadMenu(); Redraw(); }
+    void DrawerScroll(int rows) { int to = Math.Max(0, Math.Min(drawerMax, drawerRow + rows)); if (to != drawerRow) { drawerRow = to; hover = ""; Redraw(); } }
 
-    void DrawerPart(float x, float bottom)
+    void DrawerPart(float W, float x, float bottom)
     {
-        List<Shortcut> main = Apps_(); List<Found> all = menu.OrderBy(f => f.Title, StringComparer.CurrentCultureIgnoreCase).ToList(); int rows = Math.Max(1, (all.Count + DrawerColumns - 1) / DrawerColumns), seen = Math.Min(rows, drawerSeen = Math.Max(4, Math.Min(10, (int)((bottom - 14 - drawerTop - 246) / 48)))); drawerMax = rows - seen; drawerRow = Math.Min(drawerRow, drawerMax);
+        List<Shortcut> main = Apps_(); List<Found> all = menu; int rows = Math.Max(1, (all.Count + DrawerColumns - 1) / DrawerColumns), seen = Math.Min(rows, drawerSeen = Math.Max(4, Math.Min(10, (int)((bottom - 14 - drawerTop - 246) / 48)))); drawerMax = rows - seen; drawerRow = Math.Min(drawerRow, drawerMax);
         const float pad = 24, cell = 270, row = 48, tile = 104; float w = pad * 2 + cell * DrawerColumns + 12, h = pad + 34 + tile + 22 + 38 + seen * row + pad, y = bottom - 14 - h;
-        using (var b = new SolidBrush(Color.FromArgb(Look.Now.Light ? 70 : 130, 6, 7, 9))) g.FillRectangle(b, 0, (drawerTop - Gap / 2) * k, clip.Right + 1, (bottom - 7 - drawerTop + Gap / 2) * k);
+        Veil(Color.FromArgb(Look.Now.Light ? 70 : 130, 6, 7, 9), drawerTop - Gap / 2, bottom - 7 - drawerTop + Gap / 2, W);
         hits.RemoveAll(q => q.Id != "apps"); Fill(Panel, x, y, w, h, 20); Outline(Button_, x, y, w, h, 20, 1);
 
         float cy = y + pad, tw = (w - 2 * pad + 10) / main.Count; T("Pinned", F(BodyBold, 18), Dim, x + pad, cy - 4);
@@ -131,7 +147,7 @@ partial class Dashboard
         for (int i = drawerRow * DrawerColumns; i < Math.Min(all.Count, (drawerRow + seen) * DrawerColumns); i++)
         {
             Found f = all[i]; float cx = x + pad + i % DrawerColumns * cell, ry = cy + (i / DrawerColumns - drawerRow) * row; bool hot = hover == f.Id; string link = f.Link, name = f.Title; if (hot) Fill(Button_, cx - 8, ry, cell - 6, row - 4, 10); Bitmap pic = Picture(f);
-            if (pic != null) g.DrawImage(pic, cx * k, (ry + 8) * k, 28 * k, 28 * k); else Letter(f.Title, cx, ry + 8, 28); T(name, F(Body, 17), hot ? Ink : Soft, cx + 42, ry + 10, cell - 64); Tap(f.Id, cx - 8, ry, cell - 6, row - 4, () => { Drawer(false); Launch(name, link, ""); });
+            if (pic != null) Image_(pic, cx, ry + 8, 28); else Letter(f.Title, cx, ry + 8, 28); T(name, F(Body, 17), hot ? Ink : Soft, cx + 42, ry + 10, cell - 64); Tap(f.Id, cx - 8, ry, cell - 6, row - 4, () => { Drawer(false); Launch(name, link, ""); });
         }
         Tap("search", x + w - pad - 320, sy - 12, 320, 36, () => Find(""));
         if (drawerMax > 0) { float bh = seen * row - 4, th = Math.Max(40, bh * seen / rows); Fill(Button_, x + w - 16, cy, 5, bh, 2.5f); Fill(Dim, x + w - 16, cy + (bh - th) * drawerRow / drawerMax, 5, th, 2.5f); }
@@ -144,10 +160,10 @@ partial class Dashboard
         var l = hits.Where(q => q.Go != null && q.Id != "apps" && q.Id != "search").ToList(); if (l.Count == 0) return true; int tools = l.Count(q => q.Id[0] == 'm'), at = l.FindIndex(q => q.Id == focus), to = at < 0 ? 0 : at + step;
         if (at >= 0 && at < tools && step == DrawerColumns) to = tools + Math.Min(at * DrawerColumns / tools, l.Count - tools - 1); else if (at >= tools && to < tools && step == -DrawerColumns) { if (drawerRow > 0) { DrawerScroll(-1); return true; } to = Math.Min(tools - 1, (at - tools) * tools / DrawerColumns); }
         if (to >= l.Count) { if (drawerRow == drawerMax) return true; string under = Below(tools, at, step); DrawerScroll(1); focus = under; return true; }
-        focus = l[Math.Max(0, to)].Id; Invalidate(); return true;
+        focus = l[Math.Max(0, to)].Id; Redraw(); return true;
     }
     // The app below or after the one that has the frame, one row further down than what is on the screen.
-    string Below(int tools, int at, int step) { var a = menu.OrderBy(f => f.Title, StringComparer.CurrentCultureIgnoreCase).ToList(); return a[Math.Min(a.Count - 1, drawerRow * DrawerColumns + at - tools + step)].Id; }
+    string Below(int tools, int at, int step) { var a = menu; return a[Math.Min(a.Count - 1, drawerRow * DrawerColumns + at - tools + step)].Id; }
 
     // Returns true when the key was used.
     bool FindKey(Keys key)
@@ -156,8 +172,8 @@ partial class Dashboard
         switch (key)
         {
             case Keys.Escape: FindClose(); return true;
-            case Keys.Down: case Keys.Tab: findAt = findAt + 1 >= Matches().Count ? 0 : findAt + 1; Invalidate(); return true;
-            case Keys.Up: case Keys.Tab | Keys.Shift: findAt = findAt == 0 ? Math.Max(0, Matches().Count - 1) : findAt - 1; Invalidate(); return true;
+            case Keys.Down: case Keys.Tab: findAt = findAt + 1 >= Matches().Count ? 0 : findAt + 1; Redraw(); return true;
+            case Keys.Up: case Keys.Tab | Keys.Shift: findAt = findAt == 0 ? Math.Max(0, Matches().Count - 1) : findAt - 1; Redraw(); return true;
             case Keys.Enter: l = Matches(); if (findAt < l.Count) Open_(l[findAt]); return true;
             case Keys.Back: if (find == "") FindClose(); else Find(find.Substring(0, find.Length - 1)); return true;
             case Keys.Control | Keys.Back: Find(Regex.Replace(find, @"\S*\s*$", "")); return true;

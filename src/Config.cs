@@ -35,7 +35,7 @@ static class Config
     public static bool Updates = true;
     public static string T3Data = "";
     public static int T3Port = 3773;
-    public static string Browser = "", Editor = "", EditorName = "", Terminal = "powershell.exe";
+    public static string Browser = "", Editor = "", EditorName = "", Terminal = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
     public static string Distro = "", CiUser = "";
     public static string EmulatorRoot = "", EmulatorTask = "", EmulatorExe = "", Avd = "", AdbDevice = "emulator-5554", RelayProcess = "";
     public static int AdbPort = 5037;

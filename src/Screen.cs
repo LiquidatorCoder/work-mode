@@ -33,7 +33,7 @@ partial class Dashboard
         DockPart(M, dock, right, wins && Working);
 
         if (tuning) TunePart(W, H);
-        if (drawer && ask == null) DrawerPart(M, dock);
+        if (drawer && ask == null) DrawerPart(W, M, dock);
         if (find != null && ask == null) FindPart(W, H);
         if (ask != null) Dialog(W, H);
     }
@@ -98,7 +98,7 @@ partial class Dashboard
     const float ResourceHeight = 204;
     class Detail { public string Name, Value; public int Tone = -1; public bool Hot; }
     static readonly int[] Tones = { 190, 140, 100, 70, 40 }; // how strong each part of the memory is, the last one is everything else
-    static string Short(string name) { return name == "Compressed memory" ? "Compressed" : name == "Android emulator" ? "Emulator" : name.StartsWith("Windows ") && name != "Windows core" ? name.Substring(8, 1).ToUpper() + name.Substring(9) : name; }
+    static string Short(string name) { return name == "Compressed memory" ? "Compressed" : name == "Android emulator" ? "Emulator" : name.StartsWith("Windows ") && name.Length > 8 && name != "Windows core" ? name.Substring(8, 1).ToUpper() + name.Substring(9) : name; }
     static Color Hot(double pct) { return pct >= 90 ? Red : Dim; } // amber is kept for what waits for the user
     void Resources(float x, float y, float pw)
     {
@@ -115,7 +115,7 @@ partial class Dashboard
     // A name, one large number, and on the right what is behind it.
     void Resource(string name, string of, string number, string unit, Color ink, Color c, List<Detail> more, float x, float y, float w)
     {
-        Fill(Raised, x, y, w, ResourceHeight, 20); if (Skip(x, y, w, ResourceHeight)) return; const float pad = 24; Font f = F(Big, 80), u = F(BodyBold, 22);
+        Fill(Raised, x, y, w, ResourceHeight, 20); const float pad = 24; Font f = F(Big, 80), u = F(BodyBold, 22);
         T(name, F(BodyBold, 20), Ink, x + pad, y + 18); T(of, F(Body, 17), Dim, x + pad + Width_(name, F(BodyBold, 20)) + 10, y + 20); float nw = Width_(number, f); T(number, f, ink, x + pad - 3, y + 38); T(unit, u, Dim, x + pad + nw + 6, y + 98);
         float from = x + pad + nw + 6 + Width_(unit, u) + 24, end = x + w - pad, dy = y + 20; if (end - from < 110) return; from = Math.Max(from, end - 220);
         foreach (Detail d in more)
@@ -124,39 +124,17 @@ partial class Dashboard
             T(d.Name, F(Body, 17), Dim, tx, dy, end - tx - vw - 10); T(d.Value, F(BodyBold, 17), d.Hot ? Red : Soft, end - vw, dy); dy += 27;
         }
     }
-    const float Base = 64; // the lower part of a panel, for its graph
-    void Inside(float x, float y, float w, Action draw)
-    {
-        if (Skip(x, y + ResourceHeight - Base, w, Base)) return; GraphicsState old = g.Save();
-        using (var p = Round(x * k, y * k, w * k, ResourceHeight * k, 20 * k)) g.SetClip(p, CombineMode.Intersect); draw(); g.Restore(old);
-    }
-    void Graph(Queue<double> past, Color c, float x, float y, float w)
-    {
-        double[] v = past.ToArray(); if (v.Length < 2) return;
-        Inside(x, y, w, () =>
-        {
-            float end = y + ResourceHeight, step = w / 89f, sx = x + w - (v.Length - 1) * step; var pts = new List<PointF>(); for (int i = 0; i < v.Length; i++) pts.Add(new PointF((sx + i * step) * k, (end - 14 - (Base - 17) * (float)(v[i] / 100)) * k));
-            using (var p = new GraphicsPath())
-            {
-                p.AddLines(pts.ToArray()); p.AddLine(new PointF((x + w) * k, end * k), new PointF(sx * k, end * k)); p.CloseFigure();
-                using (var b = new LinearGradientBrush(new RectangleF(x * k, (end - Base - 1) * k, w * k, (Base + 2) * k), Color.FromArgb(110, c), Color.FromArgb(24, c), LinearGradientMode.Vertical)) g.FillPath(b, p);
-            }
-            using (var p = new Pen(c, 2.5f * k) { LineJoin = LineJoin.Round }) g.DrawLines(p, pts.ToArray());
-        });
-    }
+    void Graph(Past past, Color c, float x, float y, float w) { if (past.Count > 1) Put(Ink_.Graph, Px(x, y, w, ResourceHeight), c, k, null, past.ToArray(), 2, Marks.Base * k); }
     // All of the memory from left to right: the largest apps, everything else that is used, and what is free.
     void Parts(List<AppUse> top, Color c, float x, float y, float w)
     {
-        if (snap.RamTotal <= 0) return; if (c == Dim) c = Ink;
-        Inside(x, y, w, () =>
+        if (snap.RamTotal <= 0) return; if (c == Dim) c = Ink; double per = w / (double)snap.RamTotal, rest = snap.RamUsed; float cx = x; var v = new List<float>();
+        for (int i = 0; i <= top.Count; i++)
         {
-            double per = w / (double)snap.RamTotal, rest = snap.RamUsed; float cx = x; const float h = 40; g.SmoothingMode = SmoothingMode.None;
-            for (int i = 0; i <= top.Count; i++)
-            {
-                double bytes = i < top.Count ? Math.Min(rest, top[i].Bytes) : rest; rest -= bytes; float pw = (float)(bytes * per);
-                if (pw > 3) using (var b = new SolidBrush(Color.FromArgb(i < top.Count ? Tones[i] : Tones[4], c))) g.FillRectangle(b, cx * k, (y + ResourceHeight - h) * k, (pw - 2) * k, h * k); cx += pw;
-            }
-        });
+            double bytes = i < top.Count ? Math.Min(rest, top[i].Bytes) : rest; rest -= bytes; float pw = (float)(bytes * per);
+            if (pw > 3) { v.Add((float)Math.Round(cx * k)); v.Add((float)Math.Round((pw - 2) * k)); v.Add(i < top.Count ? Tones[i] : Tones[4]); } cx += pw;
+        }
+        Put(Ink_.Parts, Px(x, y, w, ResourceHeight), c, k, null, v.ToArray(), 2, 40 * k);
     }
 
     // ---------------------------------------------------------------- running work, on one time line that ends now
@@ -175,7 +153,7 @@ partial class Dashboard
     }
     void OpenChat(Chat c)
     {
-        string url = "http://127.0.0.1:" + Config.T3Port, home = T3Data.Environment_(); if (home != "" && Regex.IsMatch(c.Id, @"^[\w-]+$")) url += "/" + home + "/" + c.Id;
+        string url = "http://127.0.0.1:" + Config.T3Port, home = T3Data.Environment_(); if (home != "" && Regex.IsMatch(c.Id, @"^[\w-]+\z")) url += "/" + home + "/" + c.Id;
         OpenPage("the chat", url);
     }
 
@@ -198,13 +176,12 @@ partial class Dashboard
         float end = 116, lx = x + Math.Max(w * 0.44f, Math.Min(w * 0.54f, pad + 40 + 30 + all.Max(l => Width_(l.Title, F(BodyBold, 19))))), now = x + w - pad - end - 18, len = now - lx, ty = y + 72, by = y + h - 18;
         double longest = all.Where(l => l.Runs).Select(l => (DateTime.UtcNow - l.Since).TotalMinutes).DefaultIfEmpty(1).Max(); int span = Spans.FirstOrDefault(s => s >= longest); if (span == 0) span = Spans.Last();
         bool close = n * 56 > by - ty; int room = Math.Max(1, (int)((by - ty) / (close ? 47 : 56))), shown = n > room ? Math.Max(1, room - 1) : n; float row = Math.Min(n <= 4 ? 92 : 72, (by - ty) / (n > room ? room : n)), bottom = ty + shown * row; if (n <= room) by = Math.Min(by, bottom + 12); else by = bottom;
-        using (var p = new Pen(Faint, Math.Max(1, k)))
-            for (int i = 0; i < 4; i++)
-            {
-                float gx = lx + len * i / 4; if (i == 0 || i == 2 && len > 280) T(Back(span * (4 - i) / 4.0) + " ago", F(Body, 16), Dim, gx - (i == 0 ? 0 : Width_(Back(span / 2.0) + " ago", F(Body, 16)) / 2), hy + 3);
-                g.DrawLine(p, gx * k, ty * k, gx * k, by * k);
-            }
-        T("now", F(Body, 16), Dim, now - Width_("now", F(Body, 16)) / 2, hy + 3); using (var p = new Pen(ButtonHot, Math.Max(1, 1.5f * k))) g.DrawLine(p, now * k, ty * k, now * k, by * k);
+        for (int i = 0; i < 4; i++)
+        {
+            float gx = lx + len * i / 4; if (i == 0 || i == 2 && len > 280) T(Back(span * (4 - i) / 4.0) + " ago", F(Body, 16), Dim, gx - (i == 0 ? 0 : Width_(Back(span / 2.0) + " ago", F(Body, 16)) / 2), hy + 3);
+            Stroke(Faint, 1, gx, ty, gx, by);
+        }
+        T("now", F(Body, 16), Dim, now - Width_("now", F(Body, 16)) / 2, hy + 3); Stroke(ButtonHot, 1.5f, now, ty, now, by);
 
         if (lanePage * shown >= n) lanePage = 0; int from = lanePage * shown, to = Math.Min(n, from + shown); float cy = ty;
         for (int i = from; i < to; i++, cy += row)
@@ -220,14 +197,13 @@ partial class Dashboard
             if (hot && !l.Needs) T("\uE76C", F(Icons, 12), Ink, x + w - pad, mid - 6);
             if (l.Go != null) Tap(l.Id, x + 12, cy + 2, w - 24, row - 4, l.Go);
         }
-        if (n > shown) { var next = all.Skip(to).ToList(); int cs = next.Count(l => !l.Id.StartsWith("ci")), js = next.Count - cs; Pill("lanes", to >= n ? "Back to the first ones" : next.Count + " more: " + (cs > 0 ? Count(cs, "chat") : "") + (cs > 0 && js > 0 ? ", " : "") + (js > 0 ? Count(js, "CI job") : ""), x + 20, y + h - 56, w - 40, 40, () => { lanePage++; Invalidate(); }); }
+        if (n > shown) { var next = all.Skip(to).ToList(); int cs = next.Count(l => !l.Id.StartsWith("ci")), js = next.Count - cs; Pill("lanes", to >= n ? "Back to the first ones" : next.Count + " more: " + (cs > 0 ? Count(cs, "chat") : "") + (cs > 0 && js > 0 ? ", " : "") + (js > 0 ? Count(js, "CI job") : ""), x + 20, y + h - 56, w - 40, 40, () => { lanePage++; Redraw(); }); }
     }
     // From when it began to now. It fades in from its start, and one that began before the time line starts at its edge.
     void Bar(Lane l, float x, float now, float mid, int span)
     {
-        const float h = 14; float w = (float)Math.Max(0.02, Math.Min(1, (DateTime.UtcNow - l.Since).TotalMinutes / span)) * (now - x); w = Math.Max(h, w); float from = now - w; if (Skip(from, mid - h / 2, w, h)) return;
-        var r = new RectangleF(from * k, (mid - h / 2) * k, w * k, h * k); var wide = RectangleF.Inflate(r, 2, 2);
-        using (var b = new LinearGradientBrush(wide, Color.FromArgb(120, l.Color), l.Color, LinearGradientMode.Horizontal)) using (var p = Round(r.X, r.Y, r.Width, r.Height, h / 2 * k)) g.FillPath(b, p);
+        const float h = 14; float w = (float)Math.Max(0.02, Math.Min(1, (DateTime.UtcNow - l.Since).TotalMinutes / span)) * (now - x); w = Math.Max(h, w); float from = (float)Math.Round((now - w) * k) / k; // whole pixels: a bar that has not grown by one looks the same as before
+        Put(Ink_.Bar, Px(from, mid - h / 2, now - from, h), l.Color);
     }
 
     static string More(int n, int from, int to) { return (from + 1) + "\u2013" + to + " of " + n + ". Show " + (to >= n ? "the first ones" : "the next ones"); }
@@ -252,7 +228,7 @@ partial class Dashboard
     }
     // ---------------------------------------------------------------- right: the PC and the weekly limits
 
-    static double Lately(Queue<double> q) { return q.Count == 0 ? 0 : q.Skip(Math.Max(0, q.Count - 12)).Average(); } // one short peak is not a problem
+    static double Lately(Past q) { return q.Average(12); } // one short peak is not a problem
     double RamPart { get { return 100.0 * snap.RamUsed / Math.Max(1, snap.RamTotal); } }
     double DiskLeft { get { return snap.DiskTotal > 0 ? 100.0 * snap.DiskFree / snap.DiskTotal : 100; } }
     static Color Level(double pct, Color fine) { return pct >= 90 ? Red : pct >= 75 ? Amber : fine; }
@@ -318,9 +294,9 @@ partial class Dashboard
     }
     void LimitRow(Limit l, float x, float y, float w)
     {
-        if (Skip(x, y - 4, w, 34)) return; bool over = Over(l), old = Old(l) && !over; float left = over ? 100 : 100 - (float)l.Used; double t = TimeLeft(l); Color c = old || over ? Dim : l.Used >= 90 ? Red : t < 0 ? l.Used >= 75 ? Amber : Soft : left < 100 * t - 3 ? Amber : Soft; const float size = 20;
+        bool over = Over(l), old = Old(l) && !over; float left = over ? 100 : 100 - (float)l.Used; double t = TimeLeft(l); Color c = old || over ? Dim : l.Used >= 90 ? Red : t < 0 ? l.Used >= 75 ? Amber : Soft : left < 100 * t - 3 ? Amber : Soft; const float size = 20;
         GraphicsPath logo = Logo.Of(l.Driver == "cursor" && l.Name.IndexOf("grok", StringComparison.OrdinalIgnoreCase) >= 0 ? "grok" : l.Driver);
-        if (logo != null) using (var q = (GraphicsPath)logo.Clone()) using (var m = new Matrix(size / Logo.Size * k, 0, 0, size / Logo.Size * k, x * k, (y + 2) * k)) using (var b = new SolidBrush(Soft)) { q.Transform(m); g.FillPath(b, q); }
+        if (logo != null) Put(Ink_.Logo, Px(x, y + 2, size, size), Soft, size / Logo.Size * k, null, logo);
         string extra = LimitExtra(l); T(LimitShort(l), F(Body, 18), Soft, x + 34, y, 112); if (extra != "") T(extra, F(Body, 13.5f), LimitText(l.ExtraUsed), x + 34, y + 20, 120);
         float bx = x + 148, bw = w - 148 - 164, by = y + 7; Fill(Button_, bx, by, bw, 10, 5); if (left > 0) Fill(c, bx, by, Math.Max(10, bw * left / 100), 10, 5);
         if (t >= 0 && !old) Fill(Dim, bx + (float)t * (bw - 2.5f), by + 13, 2.5f, 9, 1); // below the bar: how much is left when the week is used evenly
@@ -335,7 +311,7 @@ partial class Dashboard
         bool on = hover == id + "x"; if (on) Fill(ButtonHot, x, y, size, size, 8);
         Middle("\uE711", F(Icons, 12), on ? Red : Dim, x + size / 2, y + size / 2 - 6, size); Tap(id + "x", x, y, size, size, () => OpenWindows.Close(h));
     }
-    void WindowIcon(Win q, float x, float y) { if (q.Icon != null) g.DrawImage(q.Icon, x * k, y * k, 22 * k, 22 * k); else T("\uE737", F(Icons, 20), Dim, x + 1, y + 1); }
+    void WindowIcon(Win q, float x, float y) { if (q.Icon != null) Image_(q.Icon, x, y, 22); else T("\uE737", F(Icons, 20), Dim, x + 1, y + 1); }
 
     void Shelf(float x, float y, float w)
     {
@@ -348,7 +324,7 @@ partial class Dashboard
             Fill(hot ? Hover : Raised, x, y, tw, h, 14); WindowIcon(q, x + 16, y + 19); T(q.Title, F(Body, 17), hot ? Ink : Soft, x + 48, y + 18, tw - 48 - (hot ? 44 : 14));
             Tap(id, x, y, tw, h, () => OpenWindows.Show(hnd)); if (hot || focus == id + "x") Close_(id, hnd, x + tw - 40, y + 14, 32); else Tap(id + "x", x + tw - 40, y + 14, 32, 32, () => OpenWindows.Close(hnd));
         }
-        if (pages) { bool hot = hover == "wins"; T("+" + (all - (to - from)) + " more", F(BodyBold, 17), hot ? Ink : Dim, x + 8, y + 18); Tap("wins", x, y, more - 8, h, () => { winPage++; Invalidate(); }); }
+        if (pages) { bool hot = hover == "wins"; T("+" + (all - (to - from)) + " more", F(BodyBold, 17), hot ? Ink : Dim, x + 8, y + 18); Tap("wins", x, y, more - 8, h, () => { winPage++; Redraw(); }); }
     }
 
     void WindowsPart(float x, float y, float w, float h)
@@ -362,7 +338,7 @@ partial class Dashboard
             if (hot) Fill(Hover, x + 12, cy, w - 24, row - 4, 12); WindowIcon(q, x + pad, cy + 14); T(q.Title, F(Body, 19), hot ? Ink : Soft, x + pad + 40, cy + 12, w - 2 * pad - 90);
             Tap(id, x + 12, cy, w - 24, row - 4, () => OpenWindows.Show(hnd)); Close_(id, hnd, x + w - pad - 28, cy + 7, 36);
         }
-        if (all > shown) { T(More(all, from, to), F(Body, 17), hover == "wins" ? Ink : Dim, x + pad + 40, cy + 13); Tap("wins", x + 12, cy, w - 24, row - 4, () => { winPage++; Invalidate(); }); }
+        if (all > shown) { T(More(all, from, to), F(Body, 17), hover == "wins" ? Ink : Dim, x + pad + 40, cy + 13); Tap("wins", x + 12, cy, w - 24, row - 4, () => { winPage++; Redraw(); }); }
     }
 
     // ---------------------------------------------------------------- the emulator. It only takes room while it runs.
@@ -374,19 +350,9 @@ partial class Dashboard
         T("Android", F(BodyBold, 20), Ink, x, y + 8); Switch_(true, x + w - 60, y + 16); Tap("emu", x + w - 60, y + 16, 60, 32, EmulatorToggle);
         T(st + (snap.EmulatorBytes > 0 ? ", " + Gb(snap.EmulatorBytes) : ""), F(Body, 17), c, x, y + 36, w - 72);
         float top = y + 86, h = floor - top; Fill(Raised, x, top, w, h, 28); const float b = 6; float px = x + b, py = top + b, pw = w - 2 * b, ph = h - 2 * b;
-        lock (this)
-        {
-            var at = new Rectangle((int)Math.Round(px * k), (int)Math.Round(py * k), Math.Max(1, (int)Math.Round(pw * k)), Math.Max(1, (int)Math.Round(ph * k))); phoneSize = at.Size;
-            if (phone != null && snap.EmulatorBytes > 0)
-            {
-                if (!Skip(px, py, pw, ph)) using (var br = new TextureBrush(phone, WrapMode.Clamp)) using (var p = Round(at.X, at.Y, at.Width, at.Height, 22 * k))
-                {
-                    if (phone.Size != at.Size) br.ScaleTransform((float)at.Width / phone.Width, (float)at.Height / phone.Height); // only until the next picture
-                    br.TranslateTransform(at.X, at.Y, MatrixOrder.Append); g.SmoothingMode = SmoothingMode.None; g.FillPath(br, p); g.SmoothingMode = SmoothingMode.AntiAlias;
-                }
-            }
-            else { Middle(emuBusy ? emuText : "No picture yet", F(BodyBold, 18), Ink, x + w / 2, top + h / 2 - 26, w - 40); Middle("Starting takes a minute or two.", F(Body, 16), Dim, x + w / 2, top + h / 2 + 4, w - 30); }
-        }
+        var at = new Rectangle((int)Math.Round(px * k), (int)Math.Round(py * k), Math.Max(1, (int)Math.Round(pw * k)), Math.Max(1, (int)Math.Round(ph * k))); lock (phoneLock) phoneSize = at.Size;
+        if (phone != null && snap.EmulatorBytes > 0) { Put(Ink_.Phone, at, Color.Empty, 22 * k, null, phone); return; }
+        Middle(emuBusy ? emuText : "No picture yet", F(BodyBold, 18), Ink, x + w / 2, top + h / 2 - 26, w - 40); Middle("Starting takes a minute or two.", F(Body, 16), Dim, x + w / 2, top + h / 2 + 4, w - 30);
     }
 
     // ---------------------------------------------------------------- the dock: all apps, the open windows, and what is for this screen and the PC
@@ -400,8 +366,8 @@ partial class Dashboard
         l.Add(new Shortcut { Name = "Browser", Icon = "\uE774", Go = () => { if (Config.Browser != "") Launch("Browser", Config.Browser, ""); else OpenPage("Browser", "https://www.google.com/"); } });
         l.Add(new Shortcut { Name = "Terminal", Icon = "\uE756", Go = () => Launch("Terminal", Config.Terminal, "") });
         if (Config.Editor != "") l.Add(new Shortcut { Name = Config.EditorName, Icon = "\uE943", Go = () => Launch(Config.EditorName, Config.Editor, "") });
-        l.Add(new Shortcut { Name = "Files", Icon = "\uE8B7", More = "folders explorer", Go = () => Launch("Files", "explorer.exe", "/separate,\"" + home + "\"") });
-        l.Add(new Shortcut { Name = "Tasks", Icon = "\uE9D9", More = "task manager", Go = () => Launch("Task Manager", "taskmgr.exe", "") });
+        l.Add(new Shortcut { Name = "Files", Icon = "\uE8B7", More = "folders explorer", Go = () => Launch("Files", Explorer, "/separate,\"" + home + "\"") });
+        l.Add(new Shortcut { Name = "Tasks", Icon = "\uE9D9", More = "task manager", Go = () => Launch("Task Manager", Sys("taskmgr.exe"), "") });
         l.Add(new Shortcut { Name = "Settings", Icon = "\uE713", More = "windows", Go = () => Settings_("ms-settings:") });
         return l;
     }
