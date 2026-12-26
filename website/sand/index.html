@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work mode, a quiet garden</title>
+<meta name="description" content="Work mode is a calm, full-screen dashboard that takes the place of the Windows desktop while you code.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light;--sand:#efb0a8;--ink:#3b0f26;--moss:#2f5d3a}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--sand);color:var(--ink);font:500 18px/1.75 "Zen Maru Gothic","Yu Gothic UI",sans-serif;overflow-x:clip}
+::selection{background:var(--ink);color:var(--sand)}
+a{color:inherit;text-underline-offset:.3em;text-decoration-thickness:1px}
+:focus-visible{outline:2px solid var(--ink);outline-offset:5px;border-radius:4px}
+#gl{position:fixed;inset:0;width:100%;height:100vh;height:100lvh;z-index:-1;touch-action:pan-y}
+header{position:absolute;inset:0 0 auto;display:flex;gap:30px;padding:26px max(6vw,20px);align-items:center;z-index:2}
+header b{margin-right:auto;font-weight:700;font-size:20px}header a{text-decoration:none}header a:hover{text-decoration:underline}
+h1,h2{font-weight:500;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h1{font-size:clamp(44px,6vw,88px);line-height:1.08}h2{font-size:clamp(32px,3.6vw,52px);line-height:1.15}
+section{min-height:125svh;padding:0 max(6vw,20px);display:flex;align-items:center}
+section>div{width:min(100%,430px)}section.r{justify-content:flex-end}
+section p{margin:20px 0 0;text-wrap:pretty}
+.hero{min-height:112svh;align-items:flex-start;padding-top:max(17vh,120px)}.hero>div{width:min(100%,620px)}.hero p{max-width:32ch;font-size:20px}
+.hint{display:flex;gap:22px;align-items:center;margin-top:34px;flex-wrap:wrap}
+button,.btn{font:inherit;font-weight:700;color:var(--sand);background:var(--ink);border:0;border-radius:99px;padding:12px 26px;cursor:pointer;text-decoration:none;display:inline-block}
+button:hover,.btn:hover{background:#5a1c3c}
+.plain{background:none;color:var(--ink);padding:12px 0;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.3em}.plain:hover{background:none;text-decoration-thickness:2px}
+kbd{font:inherit;font-weight:700;border-bottom:2px solid}
+#get{background:var(--ink);color:#f7d9d2;min-height:0;display:block;padding-block:clamp(80px,12vw,170px) 34px}
+#get>div{width:auto;max-width:1040px;margin:auto}#get h2{color:#fff}
+#get :focus-visible{outline-color:#fff}
+.cmd{display:flex;align-items:center;gap:16px;border-block:1px solid #a4677f;margin:44px 0 26px;padding:16px 0}
+.cmd code{flex:1;overflow-x:auto;white-space:nowrap;font:16px/2.4 Consolas,ui-monospace,monospace;color:#fff}
+.cmd button{background:var(--sand);color:var(--ink);flex:none}.cmd button:hover{background:#fff}
+#get p{max-width:60ch}
+footer{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:100px;font-size:16px}footer span{margin-right:auto}
+@media(max-width:760px),(max-aspect-ratio:1/1){header a:not(:last-child){display:none}.hero{padding-top:100px}section{min-height:135svh;align-items:flex-start;padding-top:12svh}#get{padding-top:80px}.cmd{flex-direction:column;align-items:stretch}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(max-width:760px),(max-aspect-ratio:1/1){.cmd code{white-space:normal;overflow-wrap:anywhere;line-height:1.6;padding-block:8px}}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<header><b>Work mode</b><a href="#s1">In the garden</a><a href="#s6">The way back</a><a href="#get">Install</a></header>
+<main>
+<section class="hero"><div><h1>A calm place to code.</h1><p>Work mode takes the place of the Windows desktop. No taskbar, no Start menu, no Explorer. Only what you need while you work.</p><div class="hint"><a class="btn" href="#get">Install</a><button class="plain" id="smooth">Smooth the sand</button></div></div></section>
+<section class="r" id="s1"><div><h2>Three stones for your PC</h2><p>CPU, memory and disk stand together, with the apps that use the most memory next to them. One look tells you if something is wrong.</p></div></section>
+<section><div><h2>A chat waits until you look up</h2><p>Your running T3 Code chats are listed in one place. The one that needs your answer says so, and the others leave you alone.</p></div></section>
+<section class="r"><div><h2>Every window, one path</h2><p>All open windows are in one short list. Step to any of them or close it there. Your apps keep running while the desktop is away.</p></div></section>
+<section><div><h2>Two gardens next door</h2><p>See if Linux is running and how much memory it uses. See the live screen of your Android emulator, and turn it on or off.</p><p>If you don't have one of these, it is simply not there.</p></div></section>
+<section class="r"><div><h2>Clear the ground for a game</h2><p>Gaming mode stops T3 Code, WSL and the emulator, so a game can have the whole PC. One click on the icon next to the clock starts them again.</p><p>It is optional, and asks for admin rights once.</p></div></section>
+<section id="s6"><div><h2>The gate is always open</h2><p><b>Show desktop</b> brings your taskbar and Start menu back. <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>D</kbd> returns you to Work mode from any app.</p><p>If Work mode ever crashes, a separate guard process opens the desktop for you.</p></div></section>
+</main>
+<section id="get"><div><h2>Begin with one line.</h2>
+<div class="cmd"><code id="cmd" tabindex="0">irm https://github.com/LiquidatorCoder/work-mode/releases/latest/download/install.ps1 | iex</code><button data-copy="#cmd">Copy command</button></div>
+<p>Paste it into PowerShell and open Work mode from the Start menu. It works on 64-bit Windows 10 and 11, without admin rights. The program is not signed, so Windows may warn about it.</p>
+<footer><span>Free and open source, MIT license.</span><a href="https://github.com/LiquidatorCoder/work-mode">Source on GitHub</a><a href="https://github.com/LiquidatorCoder/work-mode/releases/latest">Latest release</a></footer></div></section>
+
+<script src="../kit.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+const { damp, clamp, mix, pointer } = WM, V = (x, y, z) => new THREE.Vector3(x, y, z);
+const canvas = document.getElementById('gl'), renderer = WM.renderer(THREE, canvas);
+const secs = [...document.querySelectorAll('main section')], LEN = 200, WID = 34;
+let gap = 15.2; // garden between two sections, so that the ground moves as fast as the text
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, 1, .1, 120), sun = V(-.62, .52, -.28).normalize();
+scene.add(new THREE.HemisphereLight('#ffe9e4', '#a8505a', 1.5)); const dl = new THREE.DirectionalLight('#fff0dd', 3.4); dl.position.copy(sun).multiplyScalar(20); scene.add(dl);
+
+/* stones: x, z, size, height, stretch. The text stands on the other side of the path. */
+const groups = [
+  [[3.9, .6, 1.5, 1.15, 1.25], [5.9, 1.9, .7, .8, 1.1]],
+  [[-5.1, -.5, 1.05, 1.9, .9], [-2.9, .6, .85, 1.2, 1.1], [-4.3, 2.1, .7, .75, 1.3]],
+  [[3.9, 0, 1.35, 1.5, 1]],
+  [[-5.6, -1.9, .62, .4, 1.3], [-4.3, -.9, .7, .4, 1.1], [-3.5, .5, .62, .4, 1.4], [-3.7, 2, .7, .4, 1.1]],
+  [[2.9, -.9, 1.25, 1, 1.3], [5, 1.3, 1.1, 1.5, .8]],
+  [[-4.2, .4, .5, .4, 1]],
+  [[2.6, .2, .75, 2.1, .8], [5.3, .2, .75, 2.1, .8]]
+];
+const stones = []; let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+const noise = p => Math.sin(p.x * 2.1 + p.y * 1.3) * Math.sin(p.y * 2.7 + p.z * 1.9) * Math.sin(p.z * 2.3 + p.x * 1.1);
+const rock = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .93 }); const isMoss = i => i != 5;
+groups.forEach((g, gi) => g.forEach(([x, z, r, h, s]) => {
+  let geo = mergeVertices(new THREE.IcosahedronGeometry(1, 24).deleteAttribute('uv').deleteAttribute('normal')); const a = geo.attributes.position, p = V(), o = V(rnd() * 9, rnd() * 9, rnd() * 9), col = [];
+  for (let i = 0; i < a.count; i++) { p.fromBufferAttribute(a, i); const n = p.clone(); const q = p.clone().add(o); let k = 1 + noise(q) * .24 + noise(q.multiplyScalar(2.1)) * .1 + noise(q.multiplyScalar(2.3)) * .035 + noise(q.multiplyScalar(2.6)) * .014; const c = Math.max(Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)); k *= mix(1, .84 / c, .3); p.multiplyScalar(k); a.setXYZ(i, p.x * r * s, p.y * r * h, p.z * r); }
+  geo.computeVertexNormals(); const nn = geo.attributes.normal, base = new THREE.Color('#5a2f49'), pale = new THREE.Color('#9b6b7f'), moss = new THREE.Color('#8a9a4e'), deep = new THREE.Color('#4c6238'), c = new THREE.Color();
+  for (let i = 0; i < a.count; i++) { p.fromBufferAttribute(a, i); const f = noise(p.clone().multiplyScalar(1.5).add(o)), f2 = noise(p.clone().multiplyScalar(13)) + noise(p.clone().multiplyScalar(27)) * .6 + noise(p.clone().multiplyScalar(51)) * .5; c.copy(base).lerp(pale, clamp(.35 + f * .4 + f2 * .12)); const m = clamp((nn.getY(i) - .8 + f * .35 + f2 * .2) * 5); c.lerp(deep.clone().lerp(moss, clamp(.5 + f2 * .45 + f * .4)), m * (gi % 2 && gi < 5 ? .5 : .95)); col.push(c.r, c.g, c.b); }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const m = new THREE.Mesh(geo, rock); m.position.y = r * h * .28; m.rotation.y = rnd() * .6 - .3; scene.add(m); stones.push({ m, gi, x0: x, z0: z, r0: r * Math.max(1, s * .95), h0: r * h * 1.25 });
+}));
+while (stones.length < 18) stones.push({ x: 99, z: 99, r: .1, h: 0 });
+
+/* what the visitor raked: height in red, how much of it is raked in alpha */
+const RW = 1536, RH = Math.round(RW * LEN / WID / 2); // half as fine along the path is enough
+const raked = new THREE.WebGLRenderTarget(RW, RH, { depthBuffer: false, type: THREE.HalfFloatType, wrapS: THREE.ClampToEdgeWrapping });
+const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+  transparent: true, depthTest: false, uniforms: { a: { value: new THREE.Vector2() }, b: { value: new THREE.Vector2() }, size: { value: new THREE.Vector2(WID, LEN) }, wide: { value: .92 }, wipe: { value: 0 } },
+  vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader: `varying vec2 u;uniform vec2 a,b,size;uniform float wide,wipe;void main(){
+    if(wipe>0.){gl_FragColor=vec4(.5,.5,.5,wipe);return;}
+    vec2 p=u*size,d=b-a;float l=max(length(d),1e-4);d/=l;vec2 q=p-a;float t=clamp(dot(q,d),0.,l);float s=dot(q,vec2(-d.y,d.x));float r=length(q-d*t);
+    float k=smoothstep(wide,wide-.1,r)*smoothstep(-.12,.02,dot(q,d));if(k<=0.)discard;
+    float e=.5+.5*cos(s*6.2832/.262);float ridge=smoothstep(wide-.24,wide-.04,abs(s));gl_FragColor=vec4(mix(e,.95,ridge),0.,0.,k);}` }));
+const rakeScene = new THREE.Scene(), rakeCam = new THREE.Camera(); rakeScene.add(quad); quad.frustumCulled = false;
+quad.material.blending = THREE.CustomBlending; quad.material.blendSrc = THREE.SrcAlphaFactor; quad.material.blendDst = THREE.OneMinusSrcAlphaFactor; quad.material.blendSrcAlpha = THREE.OneFactor; quad.material.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+const Z0 = LEN - 22; // the near end of the garden; the first section is at 0
+const toMap = (p, o) => o.set(p.x + WID / 2, Z0 - p.z);
+function draw(a, b) { const u = quad.material.uniforms; toMap(a, u.a.value); toMap(b, u.b.value); u.wipe.value = 0; const c = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(raked); renderer.render(rakeScene, rakeCam); renderer.setRenderTarget(null); renderer.autoClear = c; }
+renderer.setRenderTarget(raked); renderer.setClearColor(0, 0); renderer.clear(); renderer.setRenderTarget(null); renderer.setClearColor('#efb0a8', 1);
+
+const sand = new THREE.Mesh(new THREE.PlaneGeometry(WID, LEN), new THREE.ShaderMaterial({
+  uniforms: { map: { value: raked.texture }, st: { value: stones.map(s => new THREE.Vector4(s.x, s.z, s.r, s.h)) }, sun: { value: sun }, flat_: { value: secs.map((s, i) => new THREE.Vector4(0, 0, 0, 0)) }, fade: { value: 1 }, size: { value: new THREE.Vector2(WID, LEN) } },
+  vertexShader: 'varying vec3 w;varying vec2 u;void main(){u=uv;vec4 q=modelMatrix*vec4(position,1.);w=q.xyz;gl_Position=projectionMatrix*viewMatrix*q;}',
+  fragmentShader: `varying vec3 w;varying vec2 u;uniform sampler2D map;uniform vec4 st[18];uniform vec4 flat_[7];uniform vec3 sun;uniform float fade;uniform vec2 size;
+  float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+  float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+  float groove(float d){return .5+.5*cos(d*6.2832/.42);}
+  // rings around the stones, long straight lines everywhere else
+  vec2 field(vec2 p){
+    float near=1e3;for(int i=0;i<18;i++){float d=length(p-st[i].xy)-st[i].z;float q=max(1.1-abs(near-d),0.)/1.1;near=min(near,d)-q*q*.275;}
+    float wob=(vn(p*.35)-.5)*.5;float h=groove(p.y+wob+sin(p.x*.16)*.8);
+    float ring=groove(near+.12);float k=smoothstep(2.36,2.28,near);h=mix(h,ring,k);h=mix(h,.75,smoothstep(.1,.0,abs(near-2.32))*.8);
+    float amp=1.;for(int i=0;i<7;i++){vec4 f=flat_[i];vec2 q=abs(p-f.xy)-f.zw;float d=length(max(q,0.))+min(max(q.x,q.y),0.);amp=min(amp,mix(.1,1.,smoothstep(-.3,1.9,d)));}
+    vec4 r=texture2D(map,vec2(p.x+size.x*.5,${Z0.toFixed(1)}-p.y)/size);float a=r.a*fade;h=mix(h,r.r/max(r.a,.001),step(.001,a)*a);
+    amp=max(amp,a*.9);
+    return vec2(h*amp+smoothstep(.35,-.1,near)*.6,amp);}
+  void main(){vec2 p=w.xz;float px=length(fwidth(p));float e=max(.018,px*.7);vec2 c=field(p);
+    float hx=field(p+vec2(e,0)).x-field(p-vec2(e,0)).x,hz=field(p+vec2(0,e)).x-field(p-vec2(0,e)).x;
+    float grain=hash(floor(p*95.))-.5;float g2=vn(p*21.)-.5;
+    vec3 n=normalize(vec3(-hx*.085/(2.*e)+grain*.12,1.,-hz*.085/(2.*e)+g2*.1));
+    float l=dot(n,sun)/sun.y;
+    // soft long shadows of the stones
+    float sh=1.;vec2 dir=-normalize(sun.xz);for(int i=0;i<18;i++){vec4 s=st[i];vec2 q=p-s.xy;float L=s.w*length(sun.xz)/sun.y;float t=clamp(dot(q,dir),0.,L);float f=t/max(L,.01);float d=length(q-dir*t);float R=s.z*mix(.96,.5,f);sh=min(sh,mix(.12,1.,smoothstep(R-.12-f*.2,R+.04+f*.45,d)));float ao=smoothstep(.0,.55,length(q)-s.z*.9);sh=min(sh,mix(.5,1.,ao));}
+    vec3 warm=vec3(.93,.42,.365),cool=vec3(.42,.095,.17);float lum=clamp(l*.62+.12,0.,1.3);lum*=mix(.3,1.,sh);lum=mix(lum,lum*(.9+.2*vn(p*.23)),.7);
+    vec3 col=mix(cool,warm,clamp(lum*1.18,0.,1.));col+=vec3(1.,.62,.5)*max(0.,lum-.82)*.55;col*=1.+grain*.09;
+    gl_FragColor=vec4(col,1.);
+    #include <colorspace_fragment>
+  }` }));
+sand.rotation.x = -Math.PI / 2; sand.position.set(0, 0, Z0 - LEN / 2); scene.add(sand);
+
+/* the rake */
+const rake = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: '#7d3b2b', roughness: .6 }), dark = new THREE.MeshStandardMaterial({ color: '#3b0f26', roughness: .7 });
+const part = (g, m, x, y, z, rx = 0, rz = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); rake.add(o); };
+part(new THREE.BoxGeometry(1.84, .13, .17), wood, 0, .3, 0); for (let i = -3; i <= 3; i++) part(new THREE.ConeGeometry(.055, .34, 8), dark, i * .262, .13, 0, Math.PI);
+part(new THREE.CylinderGeometry(.052, .062, 5.4, 14), wood, 0, 1.92, -2.15, -.93); rake.rotation.order = 'YXZ'; scene.add(rake);
+const rakePos = V(-9, 0, 2), last = V(-9, 0, 2), goal = V(), ray = new THREE.Raycaster(), floor = new THREE.Plane(V(0, 1, 0), 0); let heading = 0, idle = 0, fade = 1, wipe = false, ch = 0, moved = 0, px = 0, py = 0, lastZ = 0, up = 0;
+document.getElementById('smooth').onclick = () => wipe = true;
+let small = false;
+WM.run(renderer, (dt, t) => {
+  ch = damp(ch, WM.chapter(secs, 0), 14, dt); const z = ch * gap;
+  const px_ = small ? 0 : pointer.x; cam.position.set(px_ * .35, small ? 19 : 14.2, z + (small ? 10.5 : 10.4)); cam.lookAt(px_ * .15, 0, z + (small ? -.6 : -.4)); cam.updateMatrixWorld();
+  if (pointer.cx !== px || pointer.cy !== py) { moved = t; px = pointer.cx; py = pointer.cy; }
+  // follow the pointer; before it is seen, rake one slow curve across the hero
+  if (pointer.seen && t - moved < 6 && !(small && !pointer.down)) { ray.setFromCamera(pointer, cam); ray.ray.intersectPlane(floor, goal); idle = 0; }
+  else { idle += dt; const k = t * .34; const side = small ? 0 : Math.round(ch) % 2 ? -4.6 : 4.6; goal.set(side + Math.sin(k + 2.4) * (small ? 3 : 4.4), 0, z + (small ? 6.4 : 2.6) + Math.sin(k * 2 + .6) * (small ? .9 : 2)); }
+  for (const s of stones) { const dx = goal.x - s.x, dz = goal.z - s.z, d = Math.hypot(dx, dz), m = s.r + 1; if (d < m) { goal.x = s.x + dx / (d || 1) * m; goal.z = s.z + dz / (d || 1) * m; } }
+  goal.x = clamp(goal.x, -13, 13);
+  const lifted = Math.abs(z - lastZ) / dt > 2; lastZ = z; // the rake is lifted while the page scrolls
+  const far = lifted || rakePos.distanceTo(goal) > 9; if (far) { rakePos.copy(goal); last.copy(goal); } else { const k = 1 - Math.exp(-(WM.reduced ? 3 : 7) * dt); rakePos.lerp(goal, k); }
+  if (!WM.reduced && !(small && ch > .25 && !pointer.down) && last.distanceTo(rakePos) > .11) { heading = Math.atan2(rakePos.x - last.x, rakePos.z - last.z); draw(last, rakePos); last.copy(rakePos); fade = 1; }
+  rake.position.copy(rakePos); let da = heading - rake.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); rake.rotation.y += da * (1 - Math.exp(-8 * dt)); up = damp(up, lifted ? 1 : 0, 9, dt); rake.position.y = up * 2.5; rake.visible = !WM.reduced && !(small && ch > .25 && !pointer.down) && up < .9;
+  if (wipe) { fade = damp(fade, 0, 4, dt); if (fade < .01) { renderer.setRenderTarget(raked); renderer.setClearColor(0, 0); renderer.clear(); renderer.setRenderTarget(null); renderer.setClearColor('#efb0a8', 1); wipe = false; fade = 1; } }
+  sand.material.uniforms.fade.value = fade; renderer.render(scene, cam);
+}, (w, h) => {
+  const a = w / h; small = w < 760 || w <= h; cam.aspect = a; cam.fov = small ? 34 : a < 1.5 ? 36 : 32; cam.updateProjectionMatrix();
+  gap = small ? 25.5 : 15.4;
+  for (const s of stones) if (s.m) { const k = small ? .52 : 1; s.x = s.x0 * (small ? .4 : 1); s.z = s.gi * gap + (small ? 3.6 - s.gi * .7 + s.z0 * .6 : s.z0); s.r = s.r0 * k; s.h = s.h0 * k; s.m.scale.setScalar(k); s.m.position.x = s.x; s.m.position.z = s.z; }
+  stones.forEach((s, i) => sand.material.uniforms.st.value[i].set(s.x, s.z, s.r, s.h));
+  secs.forEach((s, i) => { const left = i % 2 == 0; sand.material.uniforms.flat_.value[i].set(small ? 0 : left ? (i ? -5 : -4.4) : 5, i * gap + (small ? i ? -6.5 : -3.2 : i ? 0 : -1.6), small ? 4 : i ? 2 : 2.8, small ? 3 : 1.4); });
+}, 1.5);
+</script>
+</body>
+</html>

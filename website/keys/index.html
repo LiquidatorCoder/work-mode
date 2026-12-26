@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work mode, three keys</title>
+<meta name="description" content="Three keys and the mess is gone. Work mode is a calm dashboard that takes the place of the Windows desktop.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:light;--bg:#cdbdff;--ink:#1c1038;--coral:#ff5d47;--yel:#ffd02e}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 18px/1.55 Rubik,"Segoe UI",sans-serif;overflow-x:clip}
+::selection{background:var(--yel)}
+a{color:inherit;text-underline-offset:.22em}
+:focus-visible{outline:3px solid var(--ink);outline-offset:4px;border-radius:8px}
+#gl{position:fixed;inset:0;width:100%;height:100vh;height:100lvh;z-index:0}
+header{position:absolute;inset:0 0 auto;padding:24px max(4vw,20px);display:flex;gap:28px;align-items:center;z-index:4;font-weight:700}
+header b{margin-right:auto;font-size:20px;font-weight:800}header a{text-decoration:none}header a:hover{text-decoration:underline}
+main{position:relative;z-index:1;pointer-events:none}main a,main button,main p,main h1,main h2{pointer-events:auto}
+h1,h2{font-weight:800;letter-spacing:-.04em;margin:0;text-wrap:balance}
+h1{font-size:clamp(40px,5.9vw,90px);line-height:.96}h2{font-size:clamp(30px,3.4vw,50px);line-height:1.03}
+p{margin:16px 0 0;text-wrap:pretty}
+.hero{height:100svh;text-align:center;padding:max(10svh,84px) max(4vw,20px) 0;position:relative}
+.hero p{margin:12px auto 0;font-size:19px}
+.press{position:absolute;left:0;right:0;bottom:34px;padding:0 max(4vw,20px);display:flex;flex-direction:column;align-items:flex-end;gap:12px}
+button,.btn{font:inherit;font-weight:700;border:0;border-radius:14px;background:var(--ink);color:#fff;padding:13px 24px;cursor:pointer;text-decoration:none;display:inline-block}button:hover,.btn:hover{background:#3b2670}
+.btn.alt{background:#fff;color:var(--ink)}.btn.alt:hover{background:#efeaff}
+.side{min-height:130svh;display:flex;align-items:center;padding:0 max(4vw,20px)}.side>div{width:min(100%,410px)}.side.r{justify-content:flex-end}
+#get{position:relative;z-index:3;background:var(--coral);color:#1c0a08;padding:clamp(70px,9vw,130px) max(4vw,20px) 30px}
+#get h2{font-size:clamp(40px,5.9vw,90px)}
+.cmd{display:flex;gap:10px;background:#fff;color:var(--ink);border-radius:22px;padding:10px 10px 10px 24px;margin:36px 0 24px;align-items:center}
+.cmd code{flex:1;overflow-x:auto;white-space:nowrap;font:17px/2.6 Consolas,ui-monospace,monospace}.cmd button{flex:none}
+#get p{max-width:60ch}
+footer{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:90px;font-size:16px}footer span{margin-right:auto}
+@media(max-width:1000px){.press{flex-direction:row;justify-content:center}}
+.pin .side>div{position:fixed;top:50%;translate:0 -50%;left:max(4vw,20px)}.pin .side.r>div{left:auto;right:max(4vw,20px)}
+@media(max-width:760px),(max-aspect-ratio:1/1){.pin .side>div,.pin .side.r>div{top:auto;translate:none;bottom:16px;left:16px;right:16px}header a:not(:last-child){display:none}.hero p{font-size:18px}.side{align-items:flex-end;min-height:150svh;padding-bottom:28svh}.side>div{background:#fff;border-radius:22px;padding:22px;width:auto}.cmd{flex-direction:column;align-items:stretch;padding:14px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(max-width:760px),(max-aspect-ratio:1/1){.cmd code{white-space:normal;overflow-wrap:anywhere;line-height:1.6;padding-block:8px}}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<header><b>Work mode</b><a href="#s1">After the flip</a><a href="#s3">Gaming mode</a><a href="#get">Install</a></header>
+<main>
+<section class="hero"><h1>Three keys. No mess.</h1><p>Work mode takes the place of the Windows desktop while you code. Press <b>Ctrl + Alt + D</b> from any app and you are there.</p><div class="press"><a class="btn" href="#get">Install</a><button id="go" class="btn alt">Press the keys</button></div></section>
+<section class="side" id="s1"><div><h2>This is what's on the other side.</h2><p>CPU, memory and disk. The apps that use the most memory. Every open window, to switch to or to close. Buttons for your browser, terminal, editor and files.</p><p>The taskbar, Start menu and Explorer are closed. Your apps keep running.</p></div></section>
+<section class="side r" id="s2"><div><h2>It watches the slow things for you.</h2><p>Running T3 Code chats, with the ones that need your answer marked. Linux in WSL, and jobs of your own GitHub Actions runners. The Android emulator, live, with an on and off switch.</p><p>Work mode finds these tools by itself. What you don't have is left out.</p></div></section>
+<section class="side" id="s3"><div><h2>Need the desktop? One click.</h2><p><b>Show desktop</b> brings back your taskbar and Start menu. If Work mode ever crashes, a separate guard process does it for you.</p><p><b>Gaming mode</b> goes further: it stops T3 Code, WSL and the emulator so a game can use the whole PC, and starts them again from the icon next to the clock. It is optional and needs admin rights once.</p></div></section>
+</main>
+<section id="get"><h2>One line first.</h2><div class="cmd"><code id="cmd" tabindex="0">irm https://github.com/LiquidatorCoder/work-mode/releases/latest/download/install.ps1 | iex</code><button data-copy="#cmd">Copy command</button></div><p>Paste it into PowerShell and open Work mode from the Start menu. After that the three keys work. You need 64-bit Windows 10 or 11 and no admin rights. The program is not signed, so Windows may warn about it.</p>
+<footer><span>Free and open source, MIT license. The dashboard is real, with sample data. The messy desktop is drawn.</span><a href="https://github.com/LiquidatorCoder/work-mode">Source on GitHub</a><a href="https://github.com/LiquidatorCoder/work-mode/releases/latest">Latest release</a></footer></section>
+
+<script src="../kit.js"></script><script src="../shots/dark.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+const { damp, clamp, mix, ease, pointer } = WM, V = (x, y, z) => new THREE.Vector3(x, y, z), canvas = document.getElementById('gl'), renderer = WM.renderer(THREE, canvas);
+renderer.shadowMap.enabled = true; renderer.setClearColor('#cdbdff');
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 1, .1, 100); scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .75;
+const key = new THREE.DirectionalLight('#fff3e2', 2.6); key.position.set(-5, 10, 9); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 6; key.shadow.normalBias = .03; Object.assign(key.shadow.camera, { left: -9, right: 9, top: 8, bottom: -6, near: 1, far: 34 }); scene.add(key);
+
+/* a desktop on a bad day */
+const mess = document.createElement('canvas'); mess.width = 1920; mess.height = 1080; { const q = mess.getContext('2d'); let s = 21; const r = (a = 0, b = 1) => a + (s = s * 16807 % 2147483647) / 2147483647 * (b - a);
+  const rr = (x, y, w, h, c, k = 8) => { q.fillStyle = c; q.beginPath(); q.roundRect(x, y, w, h, k); q.fill(); }, tx = (t, x, y, c, f) => { q.fillStyle = c; q.font = f + ' "Segoe UI",sans-serif'; q.fillText(t, x, y); };
+  const g = q.createLinearGradient(0, 0, 0, 1080); g.addColorStop(0, '#2d9be0'); g.addColorStop(.62, '#bfe6f5'); q.fillStyle = g; q.fillRect(0, 0, 1920, 1080); q.fillStyle = '#4fae3f'; q.beginPath(); q.moveTo(0, 760); q.bezierCurveTo(500, 560, 1000, 900, 1920, 640); q.lineTo(1920, 1080); q.lineTo(0, 1080); q.fill(); q.fillStyle = '#3a9433'; q.beginPath(); q.moveTo(0, 940); q.bezierCurveTo(700, 760, 1300, 1000, 1920, 820); q.lineTo(1920, 1080); q.lineTo(0, 1080); q.fill();
+  const names = ['New folder', 'New folder (2)', 'final', 'final_v2', 'final_FINAL', 'Untitled', 'screenshot 41', 'notes', 'old stuff', 'temp', 'setup', 'setup (1)', 'todo', 'asdf', 'backup', 'IMG_2093', 'invoice', 'test', 'test2', 'log'], cs = ['#ffcf4a', '#ffcf4a', '#ffffff', '#ffffff', '#ff6b57', '#5b8cff'];
+  for (let c = 0; c < 15; c++) for (let l = 0; l < 8; l++) { if (r() < .22) continue; const x = 40 + c * 126, y = 30 + l * 124, k = cs[Math.floor(r(0, 6))]; if (k == '#ffcf4a') { rr(x + 8, y, 30, 16, '#e0a81f', 4); rr(x + 8, y + 8, 60, 44, k, 5); } else { rr(x + 16, y, 44, 56, k, 4); for (let i = 0; i < 4; i++) rr(x + 23, y + 14 + i * 9, i == 3 ? 16 : 30, 4, k == '#ffffff' ? '#9aa7ba' : '#ffffffbb', 2); } q.textAlign = 'center'; q.shadowColor = '#000a'; q.shadowBlur = 5; tx(names[Math.floor(r(0, 20))], x + 38, y + 78, '#fff', '18px'); q.shadowBlur = 0; q.textAlign = 'left'; }
+  const win = (x, y, w, h, t, c, body) => { q.shadowColor = '#0007'; q.shadowBlur = 40; q.shadowOffsetY = 14; rr(x, y, w, h, '#fff', 12); q.shadowColor = 'transparent'; q.shadowBlur = q.shadowOffsetY = 0; q.save(); q.beginPath(); q.roundRect(x, y, w, h, 12); q.clip(); q.fillStyle = c; q.fillRect(x, y, w, 46); tx(t, x + 18, y + 31, c == '#22252e' ? '#fff' : '#1b2230', '600 20px'); tx('✕', x + w - 36, y + 31, c == '#22252e' ? '#fff' : '#1b2230', '20px'); body(x, y + 46, w, h - 46); q.restore(); };
+  win(1010, 90, 760, 520, 'Downloads (4,812 items)', '#dfe7f3', (x, y, w) => { for (let i = 0; i < 12; i++) { if (i % 2) { q.fillStyle = '#f2f5fa'; q.fillRect(x, y + i * 40, w, 40); } tx(['document(7).pdf', 'setup(3).exe', 'image.png', 'archive.zip'][i % 4], x + 24, y + 28 + i * 40, '#333c4d', '19px'); tx(['Last year', 'Yesterday', 'March', 'Today'][i % 4], x + 500, y + 28 + i * 40, '#7b8597', '19px'); } });
+  win(210, 330, 800, 560, '43 tabs - Browser', '#cfd8e6', (x, y, w) => { for (let i = 0; i < 22; i++) rr(x + 6 + i * 36, y + 6, 33, 26, i == 9 ? '#fff' : '#e7ecf4', 5); rr(x + 20, y + 44, w - 40, 30, '#eef1f6', 15); rr(x + 30, y + 100, 430, 240, '#8fb7ff', 8); for (let i = 0; i < 8; i++) rr(x + 490, y + 104 + i * 30, 180 + (i * 53) % 90, 12, '#c9d1de', 6); for (let i = 0; i < 5; i++) rr(x + 30, y + 366 + i * 28, 520 + (i * 97) % 200, 12, '#d8deea', 6); });
+  win(900, 520, 700, 400, 'Terminal (stuck)', '#22252e', (x, y, w, h) => { q.fillStyle = '#12141a'; q.fillRect(x, y, w, h); ['> npm install', 'added 1,204 packages', 'npm warn deprecated', 'npm warn deprecated', 'npm warn deprecated', '> npm run dev', 'Error: port 3000 is already in use', '> _'].forEach((t, i) => tx(t, x + 20, y + 40 + i * 38, i == 6 ? '#ff7d6e' : '#c8d0dc', '21px')); });
+  win(560, 190, 520, 230, 'Restart needed', '#ffe08a', (x, y) => { tx('Your PC will restart in 4 minutes.', x + 26, y + 58, '#1b2230', '24px'); rr(x + 26, y + 100, 190, 50, '#2f6df0', 8); tx('Restart now', x + 62, y + 133, '#fff', '600 21px'); rr(x + 232, y + 100, 190, 50, '#e5e9f0', 8); tx('Remind me', x + 276, y + 133, '#1b2230', '600 21px'); });
+  for (let i = 0; i < 3; i++) win(1450 + i * 6, 640 + i * 116, 430, 104, ['News for you', 'Sign in again', 'Update ready'][i], '#eef1f6', (x, y) => { rr(x + 18, y + 16, 300, 10, '#cdd4e0', 5); rr(x + 18, y + 36, 210, 10, '#dde2eb', 5); });
+  q.fillStyle = '#e9eef6'; q.fillRect(0, 1020, 1920, 60); for (let i = 0; i < 22; i++) { rr(330 + i * 52, 1030, 40, 40, ['#5b8cff', '#ffcf4a', '#ff6b57', '#35b36b', '#22252e', '#a06bff', '#fff'][i % 7], 9); if (i % 3 == 0) rr(340 + i * 52, 1073, 20, 4, '#2f6df0', 2); } tx('14:20', 1810, 1058, '#1b2230', '600 22px'); }
+const tA = new THREE.CanvasTexture(mess); const tB = new THREE.TextureLoader().load(WM.shots.dark); for (const t of [tA, tB]) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; }
+
+/* the screen: 16 by 9 tiles with a picture on each side */
+const NX = 16, NY = 9, S = .5, wall = new THREE.Group(); scene.add(wall); const n = NX * NY, info = new Float32Array(n * 3); const geo = new THREE.BoxGeometry(S * .998, S * .998, .09);
+const tileMat = new THREE.ShaderMaterial({ uniforms: { a: { value: tA }, b: { value: tB } }, vertexShader: `attribute vec3 info;varying vec2 u;varying float side,lit;void main(){u=uv;side=normal.z;float r=info.z;float c=cos(r),s=sin(r);vec3 p=position;p=vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c);vec3 nn=vec3(normal.x*c+normal.z*s,normal.y,-normal.x*s+normal.z*c);lit=.35+.65*max(0.,nn.z)+.25*max(0.,-nn.x);p.xy+=info.xy*${S.toFixed(2)};p.z+=sin(r)*.42;vInfo=info;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`.replace('varying float side,lit;', 'varying float side,lit;varying vec3 vInfo;'),
+  fragmentShader: `uniform sampler2D a,b;varying vec2 u;varying float side,lit;varying vec3 vInfo;void main(){vec2 q=(vInfo.xy+vec2(${NX / 2}.,${NY / 2})-.5+(u-.5)*.998+.5)/vec2(${NX}.,${NY}.);vec3 c=side>.5?texture2D(a,q).rgb:side<-.5?texture2D(b,q).rgb:vec3(.10,.06,.2);gl_FragColor=vec4(c*mix(lit,1.,.0+step(.995,lit)),1.);
+#include <colorspace_fragment>
+}` });
+const inst = new THREE.InstancedBufferGeometry().copy(geo); inst.instanceCount = n; const ia = new THREE.InstancedBufferAttribute(info, 3).setUsage(THREE.DynamicDrawUsage); inst.setAttribute('info', ia); const tiles = new THREE.Mesh(inst, tileMat); tiles.frustumCulled = false; wall.add(tiles);
+const cell = []; for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) { info[(y * NX + x) * 3] = x - (NX - 1) / 2; info[(y * NX + x) * 3 + 1] = y - (NY - 1) / 2; cell.push({ k: 0, d: Math.hypot((x - 8) * .9, y + 1) * .05 }); }
+const std = (c, r = .45, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m }), mesh = (g, m, p, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; p.add(o); return o; };
+mesh(new RoundedBoxGeometry(NX * S + .34, NY * S + .34, .3, 5, .12), std('#ffffff', .35), wall, 0, 0, -.42);
+const whole = new THREE.Mesh(new THREE.PlaneGeometry(NX * S, NY * S), new THREE.MeshBasicMaterial({ map: tA, toneMapped: false })); whole.position.z = .05; wall.add(whole); // one picture without seams, once the tiles are still
+const back = mesh(new THREE.PlaneGeometry(NX * S, NY * S), std('#0b0a12', .9), wall, 0, 0, -.262); back.castShadow = false;
+
+/* keycaps: a box that gets narrower to the top, with a dish in it */
+const keys = new THREE.Group(); scene.add(keys); const caps = [['Ctrl', '#ff5d47', 2.05, '#fff7ef'], ['Alt', '#ff5d47', 2.05, '#fff7ef'], ['D', '#ffd02e', 1.7, '#1c1038']].map(([t, c, w, ink], i) => {
+  const h = 1.05, g = new RoundedBoxGeometry(w, h, 1.7, 14, .2), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const u = clamp(p.getY(k) / h + .5), s = mix(1, .8, Math.pow(u, 1.25)); let x = p.getX(k), y = p.getY(k), z = p.getZ(k); x = Math.sign(x) * (w / 2 - (w / 2 - Math.abs(x))) - Math.sign(x) * (1 - s) * .85 * Math.abs(x) / (w / 2); z = z * s - (1 - s) * .22; if (u > .95) y -= .07 * (1 - Math.min(1, (x / (w * .42)) ** 2)); p.setXYZ(k, x, y, z); } g.computeVertexNormals();
+  const o = new THREE.Group(); mesh(g, std(c, .38), o); const l = document.createElement('canvas'); l.width = l.height = 512; const tex = new THREE.CanvasTexture(l); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 16; const paint = () => { const q = l.getContext('2d'); q.clearRect(0, 0, 512, 512); q.fillStyle = ink; q.textAlign = 'center'; q.textBaseline = 'middle'; q.font = `700 ${t == 'D' ? 330 : 190}px Rubik,sans-serif`; q.fillText(t, 256, 270); tex.needsUpdate = true; }; paint(); document.fonts?.load('700 40px Rubik').then(paint);
+  const pl = new THREE.PlaneGeometry(1.25, 1.25, 12, 1), pp = pl.attributes.position; for (let k = 0; k < pp.count; k++) pp.setZ(k, .07 * Math.min(1, (pp.getX(k) / (w * .42)) ** 2)); const m = new THREE.Mesh(pl, new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: .5, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 })); m.rotation.x = -Math.PI / 2; m.position.set(0, h / 2 - .012, -.05); m.receiveShadow = true; o.add(m); o.position.x = [-2.32, 0, 2.12][i]; keys.add(o); return { o, k: 0, down: false, code: ['Control', 'Alt', 'd'][i] }; });
+const deck = mesh(new RoundedBoxGeometry(7.1, .5, 2.35, 5, .2), std('#ffffff', .4), keys, -.12, -.72, 0); deck.castShadow = true;
+
+let on = false, busy = 0, flipT = 9, ch = 0, W = 1, H = 1, small = false, lastCh = 0, hover = -1; const go = document.getElementById('go'), ray = new THREE.Raycaster();
+function set(x) { if (x == on) return; on = x; flipT = 0; cell.forEach(c => c.from = c.k); go.textContent = on ? 'Show desktop' : 'Press the keys'; }
+function press() { if (busy > 0) return; busy = 1.0; }
+go.onclick = press; const hit = e => { ray.setFromCamera({ x: e.clientX / W * 2 - 1, y: 1 - e.clientY / H * 2 }, cam); const r = ray.intersectObject(keys, true)[0]; return r ? caps.findIndex(c => c.o.children.includes(r.object)) : -1; };
+canvas.addEventListener('pointerdown', e => { if (hit(e) >= 0) press(); }); canvas.addEventListener('pointermove', e => { hover = hit(e); canvas.style.cursor = hover >= 0 ? 'pointer' : ''; });
+addEventListener('keydown', e => { for (const c of caps) if (e.key.toLowerCase() == c.code.toLowerCase()) c.down = true; if (caps.every(c => c.down)) { e.preventDefault(); set(!on); } }); addEventListener('keyup', e => { for (const c of caps) if (e.key.toLowerCase() == c.code.toLowerCase()) c.down = false; }); addEventListener('blur', () => caps.forEach(c => c.down = false));
+setTimeout(() => { if (!on && scrollY < 40) press(); }, WM.reduced ? 0 : 2600);
+
+// wall: x, y, z, turn, tilt. keys: x, y, z. camera shift to one side.
+const stops = [{ w: [0, .42, -1.2, 0, -.06], k: [0, -1.72, 3.3], s: 0 }, { w: [0, .1, .1, -.3, 0], k: [0, -6, 4], s: .22 }, { w: [0, .1, .6, .3, 0], k: [0, -6, 4], s: -.24 }, { w: [0, .8, .1, -.24, 0], k: [.4, -1.7, 4.4], s: .22 }], secs = [...document.querySelectorAll('main section')], pin = WM.pin(secs), pressBox = document.querySelector('.press');
+WM.run(renderer, (dt, t) => {
+  ch = damp(ch, WM.chapter(secs), 6, dt); const i = Math.min(stops.length - 2, Math.floor(ch)), f = ch - i, A = stops[i], B = stops[i + 1], w = A.w.map((v, k) => mix(v, B.w[k], f)), k = A.k.map((v, j) => mix(v, B.k[j], f)), sh = mix(A.s, B.s, f);
+  // the sections decide what the screen shows; in the first one the visitor does
+  pin(ch); const o = clamp(1 - ch * 5); pressBox.style.opacity = o; pressBox.style.visibility = o < .02 ? 'hidden' : 'visible'; const near = Math.round(ch); if (near != lastCh) { if (near == 1 || near == 2) set(true); if (near == 3) set(false); lastCh = near; }
+  if (busy > 0) { const b = busy; busy -= dt * (WM.reduced ? 9 : 1.35); if (b > .42 && busy <= .42) set(!on); }
+  caps.forEach((c, j) => { const want = c.down || (busy > .22 && busy < .95 - j * .17) ? 1 : hover == j ? .18 : 0; c.k = damp(c.k, want, 22, dt); c.o.position.y = -c.k * .36; });
+  flipT += dt; cell.forEach((c, j) => { const u = WM.reduced ? 1 : clamp((flipT - c.d) / .75), e = u < 1 ? 1 - Math.pow(1 - u, 3) * Math.cos(u * 4.2) : 1; c.k = mix(c.from ?? 0, on ? 1 : 0, clamp(e, 0, 1.12)); info[j * 3 + 2] = c.k * Math.PI; }); ia.needsUpdate = true; whole.visible = WM.reduced || flipT > 1.6; whole.material.map = on ? tB : tA;
+  const m = small ? .47 : 1; wall.scale.setScalar(m * (small ? 1 + ch * 0 : 1)); wall.position.set(small ? 0 : w[0], small ? mix(.35, 1.75, clamp(ch)) : w[1], small ? 0 : w[2]); wall.rotation.set(w[4] - pointer.y * .03, (small ? w[3] * .6 : w[3]) + pointer.x * .07, 0);
+  keys.scale.setScalar(small ? .5 : .74); keys.position.set(small ? 0 : k[0], small ? mix(-2, -8, clamp(ch * 1.6)) : k[1], small ? 1.5 : k[2]); keys.rotation.set(.62 + pointer.y * -.03, -.16 + pointer.x * .06, .02);
+  cam.setViewOffset(W, H, small ? 0 : -sh * W, small ? 0 : -H * .1 * clamp(1 - ch), W, H); renderer.render(scene, cam);
+}, (w, h) => { W = w; H = h; small = w < 760 || w <= h; const a = w / h; cam.aspect = a; cam.position.set(0, 1, small ? 17.6 : Math.max(17.2, 26 / a)); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); }, 2);
+</script>
+</body>
+</html>

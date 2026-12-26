@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Work mode websites</title>
+<meta name="claude:search" content="Ten finished landing page designs for Work mode, a full-screen Windows dashboard for people who code, each built around its own interactive three.js scene. Pick one from a wall of posters to open the full website, then step to the next with the bar at the bottom. Five are led by an idea, five show the real dashboard in 3D.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light;--ink:#111;--bg:#fff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.5 "Hanken Grotesk","Segoe UI",sans-serif}
+:focus-visible{outline:3px solid var(--ink);outline-offset:4px}
+#wall{padding:clamp(28px,5vw,72px) max(4vw,16px)}
+h1{font-size:clamp(34px,4.4vw,60px);line-height:1.02;letter-spacing:-.035em;margin:0 0 12px;font-weight:700}
+#wall>p{margin:0;max-width:62ch}
+h2{font-size:26px;letter-spacing:-.02em;line-height:1.15;margin:clamp(40px,5vw,72px) 0 20px;font-weight:700}
+.g{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:32px 20px}
+.g a{grid-column:span 2;color:inherit;text-decoration:none}.g a:nth-child(-n+2){grid-column:span 3}
+.g img{width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;display:block;transition:opacity .2s}.g a:hover img{opacity:.86}
+.g b{display:block;font-size:20px;margin-top:12px;line-height:1.25}.g a:hover b{text-decoration:underline;text-underline-offset:.2em}.g span{display:block}
+#show{position:fixed;inset:0;display:none;grid-template-rows:minmax(0,1fr) 56px;background:var(--ink)}#show.on{display:grid}
+iframe{border:0;width:100%;height:100%;display:block;background:#fff}
+nav{display:flex;align-items:center;gap:6px;color:#fff;padding:0 10px}nav a,nav button{color:#fff;text-decoration:none;font:inherit;font-weight:700;background:none;border:0;padding:0 14px;height:44px;display:flex;align-items:center;cursor:pointer;white-space:nowrap}nav a:hover{background:#333}nav :focus-visible{outline-color:#fff;outline-offset:-3px}#name{margin:0 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:760px){.g a,.g a:nth-child(-n+2){grid-column:1/-1}nav a{padding:0 9px}}
+</style>
+</head>
+<body>
+<div id="wall"><h1>Ten websites for Work mode</h1><p>Each one is a complete page with its own three.js scene, from headline to install command. Move the pointer, scroll, and press what looks like it can be pressed.</p>
+<h2>Led by an idea</h2><div class="g" id="a"></div><h2>Showing the product</h2><div class="g" id="b"></div></div>
+<div id="show"><iframe id="f" title="Website"></iframe><nav aria-label="Websites"><a href="#all">All ten</a><span id="name"></span><a id="prev" href="#">Previous</a><a id="next" href="#">Next</a></nav></div>
+<script>
+{
+const list = [
+  ['tidy', 'Tidy', 'Flip a switch and the clutter flies into a box.'],
+  ['sand', 'Quiet garden', 'Rake the sand with your pointer.'],
+  ['board', 'On the board', 'A station board that spells out your PC. Type on it.'],
+  ['print', 'Three inks', '3D objects printed live as coloured dots.'],
+  ['weather', 'Weather report', 'Your PC as an island. Drag the sliders for a storm.'],
+  ['desk', 'On your desk', 'A sunny room, and a camera that walks up to the monitor.'],
+  ['layers', 'Taken apart', 'The dashboard comes apart into labelled pieces.'],
+  ['themes', 'Six looks', 'All six themes on a turntable. Drag it round.'],
+  ['keys', 'Three keys', 'Press Ctrl, Alt and D to flip a messy desktop.'],
+  ['drivein', 'Now showing', 'Work mode at a drive-in cinema at dusk.']];
+const $ = i => document.getElementById(i), card = ([id, n, d]) => `<a href="#${id}"><img src="thumbs/${id}.jpg" alt="" width="1200" height="750"><b>${n}</b><span>${d}</span></a>`;
+$('a').innerHTML = list.slice(0, 5).map(card).join(''); $('b').innerHTML = list.slice(5).map(card).join('');
+let open = ''; const route = () => { const i = list.findIndex(x => '#' + x[0] == location.hash); $('show').classList.toggle('on', i >= 0); document.body.style.overflow = i >= 0 ? 'hidden' : ''; if (i < 0) { open = ''; $('f').src = 'about:blank'; return; } const [id, n] = list[i]; if (open != id) { open = id; $('f').src = id + '/index.html'; $('f').title = n; } $('name').textContent = `${n}, ${i + 1} of ${list.length}`; $('prev').href = '#' + list[(i + 9) % 10][0]; $('next').href = '#' + list[(i + 1) % 10][0]; };
+addEventListener('hashchange', route); route();
+}
+</script>
+</body>
+</html>
