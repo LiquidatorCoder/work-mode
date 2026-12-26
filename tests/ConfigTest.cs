@@ -38,6 +38,18 @@ static class ConfigTest
         var ci = new Snap(); Linux.Parse("job\t60\tme/app\tTest \\\"a\\\" \\u00e9\tRun tests\njob\t300\tme/api\tBuild\t\njob\t1\t\t\t\nother\t0\n", ci);
         Is("CI jobs, oldest first", string.Join("|", ci.Jobs.ConvertAll(j => j.Repo + ":" + j.Name + ":" + j.Step)), "api:Build:|app:Test \"a\" \u00e9:Run tests|:Starting:"); Is("CI job count", ci.CiJobs, 3);
         Linux.Parse("job\t60\tme/app", ci); Is("a cut-off answer is ignored", ci.Jobs.Count, 3); Linux.Parse("other\t2\n", ci); Is("no runner, but other CI work", ci.Jobs.Count + "/" + ci.CiJobs, "0/2");
+        // search
+        Func<string, string, int> m = (name, typed) => Dashboard.Match_(name, "task manager", typed);
+        Is("search: the start of the name counts most", m("Edge", "ed") > m("Microsoft Edge", "ed") && m("Microsoft Edge", "ed") > m("OneDrive edited", "drive") && m("Reduced", "ed") > 0, true);
+        Is("search: every word has to match", m("Visual Studio Code", "code vis") > 0 && m("Visual Studio Code", "code x") == 0, true); Is("search: other names, any case", m("Tasks", "MANAGER") > 0, true); Is("search: signs are plain text", m("C++ (x64)", "c++ (") > 0 && m("abc", ".*") == 0, true);
+        Is("search: the start of a later word", m("Old Tool, tool", "tool") > m("Oldtool", "tool"), true);
+        // names and pictures from other programs
+        Is("a name without surprises", Words.Clean("a\r\nb\tc\u202Egnp.exe") + "|" + Words.Clean(new string('x', 5000)).Length + "|" + Words.Clean(null) + "|" + Words.Clean(new string('x', 199) + "\U0001F600").Length, "a b cgnp.exe|200||199");
+        string self = System.Reflection.Assembly.GetExecutingAssembly().Location; Is("a picture from this PC", Dashboard.IconFile(self + ",0", ""), self); Is("the program itself, when there is no other", Dashboard.IconFile(",0", self), self);
+        foreach (string far in new[] { @"\\server\share\a.exe", "//server/share/a.exe", @"\\?\UNC\server\share\a.ico,3", @"\\.\pipe\a.exe", "a.exe", @"C:a.exe" }) Is("no picture from " + far, Dashboard.IconFile(far, far), "");
+        var past = new Past(); for (int i = 0; i < 100; i++) past.Add(i); Is("the last 90 numbers", past.Count + "/" + past.ToArray()[0] + "/" + past.ToArray()[89] + "/" + past.Average(2), "90/10/99/98.5");
+        // the picture of the emulator
+        var px = new byte[16 + 7 * 5 * 4]; for (int i = 16; i < px.Length; i += 4) { px[i] = 200; px[i + 1] = 100; px[i + 2] = 50; px[i + 3] = 255; } Is("one color stays that color in every size", new[] { "7x5", "3x2", "1x1", "6x5", "7x1" }.All(q => Adb.Shrink(px, 16, 7, 5, q[0] - '0', q[2] - '0').All(v => v == unchecked((int)0xFFC86432))), true);
         // weekly limits
         Func<string, string, string> acc = (on, w) => "{\"displayName\":\"Claude\",\"driver\":\"claudeAgent\",\"enabled\":" + on + ",\"usageLimits\":{\"checkedAt\":\"" + DateTime.UtcNow.ToString("o") + "\",\"windows\":[" + w + "]}}";
         Func<string, string, string, string> win_ = (kind, label, used) => "{\"kind\":\"" + kind + "\",\"label\":\"" + label + "\",\"usedPercent\":" + used + ",\"resetsAt\":\"2026-12-29T00:00:00.000Z\"}";

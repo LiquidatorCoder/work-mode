@@ -126,7 +126,7 @@ static class OpenWindows
     [DllImport("user32.dll")] static extern bool EnumWindows(Cb cb, IntPtr l);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
-    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int n);
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int n);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, int c);
     [DllImport("user32.dll")] static extern long GetWindowLongPtr(IntPtr h, int i);
@@ -145,13 +145,19 @@ static class OpenWindows
         IntPtr h = OpenProcess(0x1000, false, pid); if (h == IntPtr.Zero) return null;
         var s = new StringBuilder(600); int n = 600; bool ok = QueryFullProcessImageName(h, 0, s, ref n); CloseHandle(h); if (!ok) return null;
         System.Drawing.Bitmap b; if (icons.TryGetValue(s.ToString(), out b)) return b;
-        try { using (var i = System.Drawing.Icon.ExtractAssociatedIcon(s.ToString())) b = i.ToBitmap(); } catch (Exception) { b = null; }
-        return icons[s.ToString()] = b;
+        return icons[s.ToString()] = IconIn(s.ToString());
+    }
+    static readonly object one = new object();
+    // One at a time: when two are read at once, Windows can give an empty page instead.
+    public static System.Drawing.Bitmap IconIn(string file)
+    {
+        lock (one) try { using (var i = System.Drawing.Icon.ExtractAssociatedIcon(file)) return i.ToBitmap(); } catch (Exception) { return null; }
     }
 
+    static readonly int Me = Own(); static int Own() { using (Process p = Process.GetCurrentProcess()) return p.Id; }
     public static List<Win> List()
     {
-        var r = new List<Win>(); int me = Process.GetCurrentProcess().Id;
+        var r = new List<Win>(); int me = Me;
         EnumWindows((h, l) =>
         {
             if (!IsWindowVisible(h)) return true;
@@ -161,10 +167,10 @@ static class OpenWindows
             int pid; GetWindowThreadProcessId(h, out pid); if (pid == me) return true;
             var c = new StringBuilder(64); GetClassName(h, c, 64); if (c.ToString() == "Progman" || c.ToString() == "WorkerW") return true;
             var t = new StringBuilder(256); if (GetWindowText(h, t, 256) == 0) return true;
-            r.Add(new Win { Handle = h, Title = t.ToString(), Icon = IconOf(pid) }); return true;
+            r.Add(new Win { Handle = h, Title = Words.Clean(t.ToString()), Icon = IconOf(pid) }); return true;
         }, IntPtr.Zero);
         return r;
     }
-    public static void Show(IntPtr h) { if (IsIconic(h)) ShowWindow(h, 9); SetForegroundWindow(h); }
+    public static void Show(IntPtr h) { if (IsIconic(h)) ShowWindowAsync(h, 9); /* does not wait for an app that hangs */ SetForegroundWindow(h); }
     public static void Close(IntPtr h) { PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); }
 }

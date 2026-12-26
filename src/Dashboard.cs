@@ -12,11 +12,14 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-class Dashboard : Form
+// Windows' own libraries are only taken from the Windows folder, never from the folder of this program or the current one.
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
+partial class Dashboard : Form
 {
     enum Mode { Work, Desktop, Gaming }
     class Hit { public RectangleF R; public Action Go; public string Id; }
-    class Ask { public string Title, Text, Yes; public Action Go; public bool Danger; }
+    class Ask { public string Title, Text, Yes, Other; public Action Go, GoOther; public bool Danger; }
 
     // ---- look
     static Color Bg { get { return Look.Now.Bg; } } static Color Raised { get { return Look.Now.Raised; } } static Color Panel { get { return Look.Now.Panel; } }
@@ -28,23 +31,23 @@ class Dashboard : Form
     // Windows 10 does not have the newer fonts.
     static readonly string Body = Pick("Segoe UI Variable Text", "Segoe UI"), BodyBold = Pick("Segoe UI Variable Text Semibold", "Segoe UI Semibold"), Big = Pick("Segoe UI Variable Display Semib", "Segoe UI Semibold"), Icons = Pick("Segoe Fluent Icons", "Segoe MDL2 Assets");
     static string Pick(string name, string old) { try { using (new FontFamily(name)) return name; } catch (ArgumentException) { return old; } }
-    readonly Dictionary<string, Font> fonts = new Dictionary<string, Font>(); readonly Dictionary<Font, float> heights = new Dictionary<Font, float>();
+    readonly Dictionary<KeyValuePair<string, float>, Font> fonts = new Dictionary<KeyValuePair<string, float>, Font>();
     float k = 1; // scale: 1 on a 1920 x 1080 screen
 
     // ---- state
     Mode mode = Mode.Desktop; bool switching, closing, closeLater; volatile bool live = true;
     volatile bool front = true; readonly AutoResetEvent wake = new AutoResetEvent(false); // set when Work mode opens, so its numbers are there at once
     Snap snap = new Snap(); State gm = new State();
-    readonly Queue<double> cpu = new Queue<double>(), ram = new Queue<double>(), disk = new Queue<double>();
-    Bitmap phone; Size phoneSize; // the picture is kept in the size it is drawn in
+    readonly Past cpu = new Past(), ram = new Past(), disk = new Past();
+    Bitmap phone; Size phoneSize; readonly object phoneLock = new object(); // the picture is kept in the size it is drawn in
     readonly List<Hit> hits = new List<Hit>(); string hover = "", focus = "";
     bool welcome, tuning; Ask ask; string toast = ""; bool toastBad; DateTime toastUntil;
-    string wanted; DateTime wantedUntil; bool emuBusy; string emuText = ""; int chatPage, winPage, ciPage;
+    string wanted; DateTime wantedUntil; bool emuBusy; string emuText = ""; int winPage;
    
     readonly System.Windows.Forms.Timer clock = new System.Windows.Forms.Timer { Interval = 1000 };
     readonly NotifyIcon tray = new NotifyIcon();
     bool fetching, installing, demo; DateTime nextLook = DateTime.UtcNow.AddSeconds(Requests == null ? 60 : 2);
-    Process guard; Graphics g; string lastOp = "", rescued = ""; int stuck, minute;
+    Process guard; string lastOp = "", rescued = ""; int stuck, minute, behind;
     public static string Requests; // tests: switch requests are written here and nothing is started
 
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, int mod, int vk);
@@ -60,14 +63,14 @@ class Dashboard : Form
     public Dashboard()
     {
         Text = Program.Title; FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.Manual; BackColor = Bg; KeyPreview = true;
-        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.Opaque | ControlStyles.ResizeRedraw, true);
         Bounds = Area; if (Quiet) { Left = -32000; front = false; }
         Icon = MakeIcon(Color.FromArgb(0, 204, 106)); tray.Icon = Icon; tray.Text = "Work mode: click to go back";
         tray.MouseClick += (o, e) => { if (e.Button == MouseButtons.Left) TrayClick(); };
         var m = new ContextMenuStrip(); m.Items.Add("-"); m.Opening += (o, e) => { TrayMenu(m); e.Cancel = false; };
         tray.ContextMenuStrip = m;
         clock.Tick += (o, e) => Tick();
-        Activated += (o, e) => { front = true; Invalidate(); }; Deactivate += (o, e) => front = false;
+        Activated += (o, e) => { if (!front) wake.Set(); front = true; Redraw(); }; Deactivate += (o, e) => front = false;
     }
 
     // Tests run beside the screen and leave the keyboard alone, so they do not get in anyone's way.
@@ -102,10 +105,10 @@ class Dashboard : Form
         {
             // The first time, nothing is closed before the user has seen what will happen and how to get back.
             if (!welcome) { welcome = true; focus = "start"; Note.Write("welcome shown"); }
-            Bounds = Area; Show(); ToFront(); front = true; Invalidate(); return;
+            Bounds = Area; Show(); ToFront(); front = true; Redraw(); return;
         }
         Bounds = Area; Show(); WindowState = FormWindowState.Normal; ToFront(); front = true;
-        mode = Mode.Work; wake.Set(); tray.Visible = false; Refresh();
+        mode = Mode.Work; wake.Set(); tray.Visible = false; Redraw(); Frame(); ReadMenu(); // so the drawer and the search have the apps at once
         if (!DesktopShell.IsOpen) { Keys_(true); EnsureGuard(); return; }
         string wait = DesktopShell.Wait; closeLater = wait != null;
         if (closeLater) { Say(wait, false); return; } // Tick tries again
@@ -113,7 +116,7 @@ class Dashboard : Form
         Later(DesktopShell.Close, ok =>
         {
             switching = false; Keys_(true);
-            if (!ok) Say("Windows kept its desktop open. It is still running behind this screen.", true);
+            if (!ok) Say("The Windows desktop is still running behind this screen.", true);
             ToFront();
         });
     }
@@ -173,7 +176,7 @@ class Dashboard : Form
             m.Items.Add(new ToolStripMenuItem(Saving.Status()) { Enabled = false }); m.Items.Add("-");
             m.Items.Add("Show what Gaming mode stops", null, (o, e) => DryRun());
             m.Items.Add("Repair: start all work tools", null, (o, e) => RunTask("Failsafe"));
-            if (EngineOld) m.Items.Add("Update Gaming mode (asks for admin rights)", null, (o, e) => Launch("Gaming mode setup", "powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(Note.Dir, "gaming-mode.ps1") + "\""));
+            if (EngineOld) m.Items.Add("Update Gaming mode (asks for admin rights)", null, (o, e) => Launch("Gaming mode setup", Shell_, "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(Note.Dir, "gaming-mode.ps1") + "\""));
             m.Items.Add("Open the Gaming mode log", null, (o, e) => Notepad(Path.Combine(Config.DataDir, "log.txt")));
         }
         if (Updater.Released && !Gaming) { m.Items.Add("-"); m.Items.Add(new ToolStripMenuItem(UpdateText, null, (o, e) => UpdateByHand()) { Enabled = !fetching && !installing }); }
@@ -203,7 +206,7 @@ class Dashboard : Form
         Later(() => { Sched.Run(@"\WorkMode\" + name); return true; }, ok => { if (!ok) Tell("That could not be started. Run gaming-mode.ps1 again."); });
     }
 
-    static void Notepad(string file) { try { Process.Start("notepad.exe", "\"" + file + "\""); } catch (Exception e) { Note.Write(e.Message); } }
+    static void Notepad(string file) { try { using (Process.Start(Sys("notepad.exe"), "\"" + file + "\"")) { } } catch (Exception e) { Note.Write(e.Message); } }
 
     void DryRun()
     {
@@ -229,14 +232,13 @@ class Dashboard : Form
     void ToDesktop(Mode to, Action then = null)
     {
         if (switching) return;
-        switching = true; closeLater = false; Keys_(false); Invalidate();
+        switching = true; closeLater = false; Keys_(false); Redraw();
         Later(DesktopShell.Open, ok =>
         {
             switching = false;
             if (!ok) { Say("The desktop did not open. Press Ctrl+Shift+Esc, then run explorer.exe from Task Manager.", true); return; }
-            mode = to; tray.Visible = true; Hide(); front = false; ask = null; tuning = false;
-            lock (this) if (phone != null) { phone.Dispose(); phone = null; }
-            GC.Collect(); if (then != null) then();
+            mode = to; tray.Visible = true; Hide(); front = false; ask = null; tuning = false; drawer = false; find = null;
+            if (phone != null) { phone.Dispose(); phone = null; } DropCanvas(); GC.Collect(); if (then != null) then();
         });
     }
 
@@ -266,14 +268,14 @@ class Dashboard : Form
             nextLook = DateTime.UtcNow.AddHours(1); fetching = true;
             Later(() => Updater.Fetch(), ok => fetching = false); return;
         }
-        if (Updater.Staged == null || ask != null || tuning || emuBusy || closeLater || wanted != null) return;
+        if (Updater.Staged == null || ask != null || tuning || drawer || find != null || emuBusy || closeLater || wanted != null) return;
         bool work = mode == Mode.Work; if (work && front && Requests == null && IdleMs < 30000) return; // somebody is using this screen
         InstallUpdate();
     }
 
     void InstallUpdate()
     {
-        bool work = mode == Mode.Work; switching = installing = true; Invalidate(); string back = !work ? "desktop" : front ? "front" : "behind"; // nothing else can switch until the new version has started
+        bool work = mode == Mode.Work; switching = installing = true; Redraw(); string back = !work ? "desktop" : front ? "front" : "behind"; // nothing else can switch until the new version has started
         Later(() => Updater.Install(Program.TestArgs + "--updated " + back), ok =>
         {
             switching = installing = false;
@@ -291,7 +293,7 @@ class Dashboard : Form
         if (fetching || installing || !Updater.Released) return;
         if (switching || closing || welcome || mode == Mode.Gaming || gm.Busy || wanted != null || emuBusy || closeLater) { Tell("Work mode is busy. Try again in a moment."); return; }
         if (Updater.Staged != null) { InstallUpdate(); return; }
-        nextLook = DateTime.UtcNow.AddHours(1); fetching = true; Invalidate();
+        nextLook = DateTime.UtcNow.AddHours(1); fetching = true; Redraw();
         Later(() => { Updater.Fetch(true); return true; }, ok =>
         {
             fetching = false; Version v = Updater.Staged; bool work = mode == Mode.Work;
@@ -305,7 +307,7 @@ class Dashboard : Form
     {
         if (welcome && !closing) { Quit(); return; }
         if (e.CloseReason == CloseReason.UserClosing && !closing) { e.Cancel = true; if (mode == Mode.Work) ToDesktop(Mode.Desktop); }
-        else live = false;
+        else { live = false; wake.Set(); }
         base.OnFormClosing(e);
     }
 
@@ -345,7 +347,7 @@ class Dashboard : Form
         else if (m.Msg == Program.UpdateMessage) UpdateByHand(); // tests
         base.WndProc(ref m);
     }
-    void Peek() { Sound.Read(snap); Invalidate(); }
+    void Peek() { Sound.Read(snap); Redraw(); }
 
     // ---------------------------------------------------------------- every second
 
@@ -381,9 +383,9 @@ class Dashboard : Form
         if (stuck >= 10 && rescued != gm.OpId) { rescued = gm.OpId; Note.Write("unfinished switch found: " + gm.Phase); Switch(gm.Phase == State.TurningOn); }
         Update_(); if (ticks % 5 == 0) SavePower();
         if (mode == Mode.Work && ticks % 10 == 0) EnsureGuard();
-        if (toast != "" && DateTime.Now > toastUntil && !(closeLater && toast.StartsWith("Waiting"))) toast = "";
-        if (Visible && (front && (ticks % 2 == 0 || !OnBattery) || DateTime.Now.Minute != minute)) { minute = DateTime.Now.Minute; Invalidate(); } // behind another window: once a minute
-        if (Visible && Requests != null) using (var b = new Bitmap(Width, Height)) DrawToBitmap(b, new Rectangle(0, 0, Width, Height)); // Windows does not paint a window beside the screen
+        if (toast != "" && DateTime.Now > toastUntil && !(closeLater && toast.StartsWith("Waiting"))) { toast = ""; Redraw(); }
+        behind = front ? 0 : behind + 1; if (behind == 10) DropCanvas(); // the picture takes 8 MB, which the app in front may need
+        if (Visible && DateTime.Now.Minute != minute) { minute = DateTime.Now.Minute; asked = false; Redraw(); Frame(); if (behind > 10) DropCanvas(); } // otherwise new numbers bring a new picture, and behind another window none is needed
     }
     bool savingNow;
     void SavePower()
@@ -400,7 +402,7 @@ class Dashboard : Form
         catch (ArgumentException) { return false; } catch (InvalidOperationException) { return false; }
     }
 
-    void Say(string t, bool bad) { toast = t; toastBad = bad; toastUntil = DateTime.Now.AddSeconds(bad ? 15 : 6); Invalidate(); if (bad) Note.Write("shown: " + t); }
+    void Say(string t, bool bad) { toast = t; toastBad = bad; toastUntil = DateTime.Now.AddSeconds(bad ? 15 : 6); Redraw(); if (bad) Note.Write("shown: " + t); }
 
     // Background thread: collects everything. It does almost nothing while this screen is hidden or covered.
     void Watch()
@@ -408,74 +410,77 @@ class Dashboard : Form
         var meter = new Meter(); Task<Action<Snap>> phoneAsk = null, linuxAsk = null; int n = 0; var s = new Snap(); DateTime badSince = DateTime.MinValue, emuSeen = DateTime.MinValue;
         while (live)
         {
-            if (mode == Mode.Gaming || mode == Mode.Desktop) { if (n > 0 && (phoneAsk == null || phoneAsk.IsCompleted)) { n = 0; phoneAsk = null; Adb.Forget(); Phone(null); GC.Collect(); } wake.WaitOne(1000); continue; }
-            var x = (Snap)Copy(s);
-            Try(() => meter.Totals(x));
-            if (n % 3 == 0) Try(() =>
+            if (mode == Mode.Gaming || mode == Mode.Desktop)
             {
-                var all = meter.Processes(); Func<string, AppUse> f = name => all.FirstOrDefault(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-                x.Apps = all; AppUse q = Config.FoundEmulator ? all.FirstOrDefault(a => EmulatorSwitch.IsEmulator(a.Name)) : null, l = f("vmmemWSL") ?? f("vmmem");
-                x.EmulatorBytes = q == null ? 0 : q.Bytes; x.Linux = l != null; x.LinuxBytes = l == null ? 0 : l.Bytes; x.Remote = Config.RelayProcess != "" && f(Config.RelayProcess) != null;
-                if (q == null) { x.Emulator = Emu.Off; x.EmulatorApp = ""; badSince = DateTime.MinValue; emuSeen = DateTime.MinValue; Phone(null); }
-                else if (emuSeen == DateTime.MinValue) emuSeen = DateTime.Now;
-            });
-            // Android and Linux can take seconds to answer, so they are asked on the side. Their answers go in here.
-            if (phoneAsk != null && phoneAsk.IsCompleted) { var a = phoneAsk; phoneAsk = null; if (Config.HasEmulator && x.EmulatorBytes > 0) Try(() => a.Result(x)); else Phone(null); }
-            if (linuxAsk != null && linuxAsk.IsCompleted) { var a = linuxAsk; linuxAsk = null; Try(() => a.Result(x)); }
-            if (front || n % 15 == 0)
-            {
-                if (n % 2 == 0) Try(() => { x.Windows = OpenWindows.List(); });
-                if (n % 4 == 0 && Config.FoundChats) Try(() => T3Data.Read(x));
-                if (n % 4 == 0) { if (Config.HasLimits) Try(() => { x.Limits = Limits.Read(LimitsDir); }); else x.Limits = new List<Limit>(); }
-                if (n % 5 == 0) { Try(() => Sound.Read(x)); Try(() => Device(x)); }
-                if (!Config.HasEmulator) { badSince = DateTime.MinValue; if (phoneAsk == null) Adb.Forget(); Phone(null); }
-                else if (x.EmulatorBytes > 0 && phoneAsk == null && n % (Away ? 30 : 3) == 1) phoneAsk = Task.Run(() =>
-                {
-                    try
-                    {
-                        if (Adb.Shell("getprop sys.boot_completed") != "1") return y => y.Emulator = Emu.Starting;
-                        string app = Adb.AppName(Adb.Shell("dumpsys window displays | grep -m1 mCurrentFocus"));
-                        if (front) { Bitmap b = Adb.Screen(); if (b != null) Phone(b); }
-                        return y => { y.EmulatorApp = app; y.Emulator = Emu.Ready; badSince = DateTime.MinValue; };
-                    }
-                    catch (Exception)
-                    {
-                        return (Action<Snap>)(y =>
-                        {
-                            if (badSince == DateTime.MinValue) badSince = DateTime.Now;
-                            bool was = y.Emulator == Emu.Ready || y.Emulator == Emu.Stuck;
-                            y.Emulator = (DateTime.Now - badSince).TotalSeconds > (was ? 20 : 180) ? Emu.Stuck : was ? y.Emulator : Emu.Starting;
-                        });
-                    }
-                });
-                if (linuxAsk == null && n % (Away ? 30 : 10) == 2 && x.Linux && Config.HasLinux && Config.CiUser != "" && Requests == null) linuxAsk = Task.Run(() =>
-                {
-                    var t = new Snap(); Try(() => Linux.Read(t));
-                    return (Action<Snap>)(y => { if (t.JobsAt != DateTime.MinValue) { y.Jobs = t.Jobs; y.CiJobs = t.CiJobs; y.JobsAt = t.JobsAt; } });
-                });
-                // A busy Linux can be slow to answer, so the last answer stays for a while.
-                if (!x.Linux || !Config.HasLinux || (DateTime.UtcNow - x.JobsAt).TotalSeconds > 90) { x.CiJobs = -1; x.Jobs = new List<Job>(); }
+                if (linuxAsk == null || linuxAsk.IsCompleted) { linuxAsk = null; Linux.Close(); }
+                if (n > 0 && (phoneAsk == null || phoneAsk.IsCompleted)) { n = 0; phoneAsk = null; Adb.Forget(); Phone(null); GC.Collect(); } wake.WaitOne(1000); continue;
             }
-            s = x; n++;
-            try { BeginInvoke((Action)(() => { snap = x; Push(cpu, x.Cpu); Push(ram, 100.0 * x.RamUsed / Math.Max(1, x.RamTotal)); Push(disk, x.DiskBusy); })); } catch (InvalidOperationException) { return; }
-            Thread.Sleep((front ? 1000 : 2000) * (OnBattery ? 2 : 1)); // looking less often saves battery
+            try // whatever goes wrong in one round, the next one starts again
+            {
+                var x = (Snap)Copy(s);
+                Try(() => meter.Totals(x));
+                if (n % 3 == 0) Try(() =>
+                {
+                    var all = meter.Processes(); Func<string, AppUse> f = name => all.FirstOrDefault(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+                    x.Apps = all; AppUse q = Config.FoundEmulator ? all.FirstOrDefault(a => EmulatorSwitch.IsEmulator(a.Name)) : null, l = f("vmmemWSL") ?? f("vmmem");
+                    x.EmulatorBytes = q == null ? 0 : q.Bytes; x.Linux = l != null; x.LinuxBytes = l == null ? 0 : l.Bytes; x.Remote = Config.RelayProcess != "" && f(Config.RelayProcess) != null;
+                    if (q == null) { x.Emulator = Emu.Off; x.EmulatorApp = ""; badSince = DateTime.MinValue; emuSeen = DateTime.MinValue; Phone(null); }
+                    else if (emuSeen == DateTime.MinValue) emuSeen = DateTime.Now;
+                });
+                // Android and Linux can take seconds to answer, so they are asked on the side. Their answers go in here.
+                if (phoneAsk != null && phoneAsk.IsCompleted) { var a = phoneAsk; phoneAsk = null; if (Config.HasEmulator && x.EmulatorBytes > 0) Try(() => a.Result(x)); else Phone(null); }
+                if (linuxAsk != null && linuxAsk.IsCompleted) { var a = linuxAsk; linuxAsk = null; Try(() => a.Result(x)); }
+                if (front || n % 15 == 0)
+                {
+                    if (n % 2 == 0) Try(() => { x.Windows = OpenWindows.List(); });
+                    if (n % 4 == 0 && Config.FoundChats) Try(() => T3Data.Read(x));
+                    if (n % 4 == 0) { if (Config.HasLimits) Try(() => { x.Limits = Limits.Read(LimitsDir); }); else x.Limits = new List<Limit>(); }
+                    if (n % 5 == 0) { Try(() => Sound.Read(x)); Try(() => Device(x)); }
+                    if (!Config.HasEmulator) { badSince = DateTime.MinValue; if (phoneAsk == null) Adb.Forget(); Phone(null); }
+                    else if (x.EmulatorBytes > 0 && phoneAsk == null && n % (Away ? 30 : Adb.Same > 4 ? 6 : 3) == 1) /* less often while nothing moves on it */ phoneAsk = Task.Run(() =>
+                    {
+                        try
+                        {
+                            string[] said = Adb.Shell("getprop sys.boot_completed; dumpsys window displays | grep -m1 mCurrentFocus").Split('\n'); if (said[0].Trim() != "1") return y => y.Emulator = Emu.Starting;
+                            string app = Adb.AppName(said.Length > 1 ? said[1] : ""); Size z; lock (phoneLock) z = phoneSize;
+                            if (front) { Bitmap b = Adb.Picture(z, phone == null); if (b != null) Phone(b); } // null: the same as before
+                            return y => { y.EmulatorApp = app; y.Emulator = Emu.Ready; badSince = DateTime.MinValue; };
+                        }
+                        catch (Exception)
+                        {
+                            return (Action<Snap>)(y =>
+                            {
+                                if (badSince == DateTime.MinValue) badSince = DateTime.Now;
+                                bool was = y.Emulator == Emu.Ready || y.Emulator == Emu.Stuck;
+                                y.Emulator = (DateTime.Now - badSince).TotalSeconds > (was ? 20 : 180) ? Emu.Stuck : was ? y.Emulator : Emu.Starting;
+                            });
+                        }
+                    });
+                    if (linuxAsk == null && n % (Away ? 30 : 10) == 2 && x.Linux && Config.HasLinux && Config.CiUser != "" && Requests == null) linuxAsk = Task.Run(() =>
+                    {
+                        var t = new Snap(); Try(() => Linux.Read(t));
+                        return (Action<Snap>)(y => { if (t.JobsAt != DateTime.MinValue) { y.Jobs = t.Jobs; y.CiJobs = t.CiJobs; y.JobsAt = t.JobsAt; } });
+                    });
+                    // A busy Linux can be slow to answer, so the last answer stays for a while.
+                    if (!x.Linux || !Config.HasLinux || (DateTime.UtcNow - x.JobsAt).TotalSeconds > 90) { x.CiJobs = -1; x.Jobs = new List<Job>(); }
+                }
+                if (!front && linuxAsk == null || !x.Linux) Try(() => { if (linuxAsk == null || linuxAsk.IsCompleted) Linux.Close(); }); // an open shell would keep Linux awake
+                s = x; n++;
+                try { BeginInvoke((Action)(() => { snap = x; cpu.Add(x.Cpu); ram.Add(100.0 * x.RamUsed / Math.Max(1, x.RamTotal)); disk.Add(x.DiskBusy); if (front) Redraw(); })); } catch (InvalidOperationException) { Linux.Close(); return; }
+            }
+            catch (Exception e) { Marks.Failed("looking: " + e); }
+            wake.WaitOne((front ? 1000 : 2000) * (OnBattery ? 2 : 1)); // looking less often saves battery
         }
     }
     static string LimitsDir { get { return Path.Combine(Path.GetDirectoryName(Config.T3Data.TrimEnd('\\', '/')), "caches"); } }
     static void Try(Action a) { try { a(); } catch (Exception e) { Note.Write(e.GetType().Name + ": " + e.Message); } }
     static object Copy(Snap s) { return typeof(Snap).GetMethod("MemberwiseClone", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(s, null); }
-    static void Push(Queue<double> q, double v) { q.Enqueue(v); while (q.Count > 90) q.Dequeue(); }
-    // Makes the picture small once, in the background. Doing that for every repaint made the whole screen slow.
+    // Only the thread of the screen touches the picture, so it is never thrown away while it is being painted.
     void Phone(Bitmap b)
     {
-        Size z; lock (this) z = phoneSize;
-        if (b != null && !z.IsEmpty && b.Size != z)
-        {
-            var small = new Bitmap(z.Width, z.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-            using (b) using (var q = Graphics.FromImage(small)) { q.InterpolationMode = InterpolationMode.HighQualityBilinear; q.PixelOffsetMode = PixelOffsetMode.Half; q.DrawImage(b, 0, 0, z.Width, z.Height); }
-            b = small;
-        }
-        lock (this) { if (phone != null) phone.Dispose(); phone = b; }
+        if (b == null && phone == null) return;
+        try { BeginInvoke((Action)(() => { Bitmap old = phone; phone = Visible ? b : null; if (b != null && phone == null) b.Dispose(); Redraw(); Frame(); if (old != null) old.Dispose(); })); }
+        catch (InvalidOperationException) { if (b != null) b.Dispose(); }
     }
 
     static volatile bool netChanged = true; static int netAt;
@@ -500,12 +505,12 @@ class Dashboard : Form
         if (Config.FoundEmulator) stops.Add("the emulator"); if (Config.FoundLinux) stops.Add("Linux");
         string t = stops.Count == 0 ? "" : "This stops " + (stops.Count == 1 ? stops[0] : string.Join(", ", stops.Take(stops.Count - 1)) + " and " + stops.Last()) + ". ";
         ask = new Ask { Title = "Turn on Gaming mode?", Text = t + "Your normal desktop opens. To come back, click the grey Work mode icon next to the clock or behind the ^ arrow.", Yes = n > 0 ? "Stop chats and play" : "Turn on", Danger = n > 0, Go = () => Switch(true) };
-        focus = ask.Danger ? "no" : "yes"; Invalidate();
+        focus = ask.Danger ? "no" : "yes"; Redraw();
     }
 
     void Switch(bool on)
     {
-        wanted = on ? State.TurningOn : State.TurningOff; wantedUntil = DateTime.Now.AddSeconds(20); lastOp = gm.OpId; Invalidate();
+        wanted = on ? State.TurningOn : State.TurningOff; wantedUntil = DateTime.Now.AddSeconds(20); lastOp = gm.OpId; Redraw();
         if (Requests != null) { File.AppendAllText(Requests, on ? "gaming on\r\n" : "gaming off\r\n"); return; }
         // An emulator without a task of its own shuts Android down first, so that no data is lost. The engine would just end it.
         bool gentle = on && Config.FoundEmulator && Config.EmulatorTask == "" && snap.EmulatorBytes > 0; if (gentle) wantedUntil = wantedUntil.AddSeconds(35);
@@ -525,26 +530,35 @@ class Dashboard : Form
         if (snap.Chats.Count > 0) who += Count(snap.Chats.Count, "chat") + (snap.Chats.Count == 1 ? " is" : " are") + " running and may be using it. ";
         else if (ChatsUnknown) who += "Running chats may be using it. ";
         ask = new Ask { Title = "Stop the emulator?", Text = who + "This frees about " + Gb(snap.EmulatorBytes) + " of memory. You can start it again here.", Yes = "Stop emulator", Danger = who != "", Go = () => Emulate("Stopping...", EmulatorSwitch.Stop, "The emulator did not stop completely.") };
-        focus = ask.Danger ? "no" : "yes"; Invalidate();
+        focus = ask.Danger ? "no" : "yes"; Redraw();
     }
     void Emulate(string text, Func<bool> work, string failed)
     {
         if (Requests != null) { File.AppendAllText(Requests, "emulator " + text + "\r\n"); return; }
-        emuBusy = true; emuText = text; Invalidate();
-        Later(work, ok => { emuBusy = false; if (!ok) Say(failed, true); Invalidate(); });
+        emuBusy = true; emuText = text; Redraw();
+        Later(work, ok => { emuBusy = false; if (!ok) Say(failed, true); Redraw(); });
     }
 
-    void Power(string title, string yes, string args)
+    void PowerMenu()
     {
-        int n = snap.Chats.Count;
-        ask = new Ask { Title = title, Text = (n > 0 ? "This interrupts " + Count(n, "running chat") + ". " : ChatsUnknown ? "This interrupts any running chats. " : "") + "Save your work first.", Yes = yes, Danger = n > 0, Go = () => { if (Requests == null) Process.Start(new ProcessStartInfo("shutdown.exe", args) { UseShellExecute = false, CreateNoWindow = true }); } };
-        focus = ask.Danger ? "no" : "yes"; Invalidate();
+        int n = snap.Chats.Count; Func<string, Action> run = args => () => { if (Requests == null) using (Process.Start(new ProcessStartInfo(Sys("shutdown.exe"), args) { UseShellExecute = false, CreateNoWindow = true })) { } };
+        ask = new Ask { Title = "Turn off this PC?", Text = (n > 0 ? "This interrupts " + Count(n, "running chat") + ". " : ChatsUnknown ? "This interrupts any running chats. " : "") + "Save your work first.", Yes = "Shut down", Go = run("/s /t 0"), Other = "Restart", GoOther = run("/r /t 0"), Danger = n > 0 };
+        focus = ask.Danger ? "no" : "yes"; Redraw();
     }
 
+    // Programs of Windows are started by their full path. By name alone, a file with that name in another folder could be started instead.
+    static string Sys(string file) { return Path.Combine(Environment.SystemDirectory, file); }
+    static readonly string Shell_ = Sys(@"WindowsPowerShell\v1.0\powershell.exe"), Explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+
+    // On the side: Windows can take seconds to start something, and this screen keeps answering.
     void Launch(string name, string file, string args)
     {
-        try { Process.Start(new ProcessStartInfo(file, args) { UseShellExecute = true, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) }); Say("Opening " + name + "...", false); }
-        catch (Exception e) { Say(name + " could not be opened: " + e.Message, true); }
+        Say("Opening " + name + "...", false); string wrong = "";
+        Later(() =>
+        {
+            try { using (Process.Start(new ProcessStartInfo(file, args) { UseShellExecute = true, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })) return true; }
+            catch (Exception e) { wrong = e.Message; return false; }
+        }, ok => { if (!ok) Say(name + " could not be opened: " + wrong, true); });
     }
 
     void OpenPage(string name, string url) { if (Config.Browser != "") Launch(name, Config.Browser, url); else Launch(name, url, ""); }
@@ -553,7 +567,7 @@ class Dashboard : Form
     void Settings_(string page)
     {
         ask = new Ask { Title = "Open Windows Settings?", Text = "Settings needs the normal desktop, so that opens too. Click the green icon in the taskbar, or press Ctrl+Alt+D, to come back here.", Yes = "Open Settings", Go = () => ToDesktop(Mode.Desktop, () => Launch("Settings", page, "")) };
-        focus = "yes"; Invalidate();
+        focus = "yes"; Redraw();
     }
 
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -568,130 +582,55 @@ class Dashboard : Form
     Hit At(Point p) { for (int i = hits.Count - 1; i >= 0; i--) if (hits[i].R.Contains(p)) return hits[i]; return null; }
     protected override void OnMouseMove(MouseEventArgs e)
     {
-        Hit h = At(e.Location); string id = h == null ? "" : h.Id;
-        if (id != hover) { string old = hover; hover = id; Cursor = h != null && h.Go != null ? Cursors.Hand : Cursors.Default; Repaint(old); Repaint(id); }
+        Hit h = At(e.Location); string id = h == null ? "" : h.Id; if (id == hover) return;
+        int at = find != null && ask == null ? Matches().FindIndex(f => f.Id == id) : -1; if (at >= 0) findAt = at;
+        hover = id; Cursor = h != null && h.Go != null ? Cursors.Hand : Cursors.Default; Redraw();
     }
-    protected override void OnMouseLeave(EventArgs e) { string old = hover; if (old != "") { hover = ""; Repaint(old); } }
-    // Only this part of the screen. The margin is for what is drawn around it, such as the bar behind an open window.
-    void Repaint(string id)
-    {
-        foreach (Hit h in hits) if (h.Id.TrimEnd('x') == id.TrimEnd('x')) /* a window and its close button light up together */ { RectangleF r = h.R; r.Inflate(48 * k, 12 * k); Invalidate(Rectangle.Ceiling(r)); }
-    }
+    protected override void OnMouseLeave(EventArgs e) { if (hover != "") { hover = ""; Redraw(); } }
     protected override void OnMouseDown(MouseEventArgs e)
     {
-        focus = ""; Hit h = At(e.Location);
+        if (focus != "") { focus = ""; Redraw(); } Hit h = At(e.Location);
         if (e.Button == MouseButtons.Left && h != null && h.Id == "volume") { Sound.Set((e.X - h.R.X) / h.R.Width); Peek(); }
         else if (e.Button == MouseButtons.Left && h != null && h.Go != null) h.Go();
+        else if (h == null && find != null && ask == null) FindClose();
+        else if (h == null && drawer && ask == null) Drawer(false);
         else if (h == null && tuning && ask == null && e.X < ClientSize.Width - TuneWidth * k) Tune(false);
     }
     protected override void OnMouseWheel(MouseEventArgs e)
     {
+        if (drawer && ask == null) { DrawerScroll(e.Delta > 0 ? -2 : 2); return; }
         Hit h = At(e.Location); if (h != null && h.Id == "volume") { Sound.Set(snap.Volume + (e.Delta > 0 ? 0.04f : -0.04f)); Peek(); }
     }
     protected override bool ProcessCmdKey(ref Message m, Keys key)
     {
+        if (drawer && ask == null && DrawerKey(key)) return true;
+        if (find != null && ask == null) return FindKey(key) || base.ProcessCmdKey(ref m, key);
         if (key == Keys.Escape && welcome) { Quit(); return true; }
         if (key == Keys.Escape && tuning && ask == null) { Tune(false); return true; }
-        if (key == Keys.Escape) { ask = null; focus = ""; Invalidate(); return true; }
+        if (key == Keys.Escape) { ask = null; focus = ""; Redraw(); return true; }
         if (key == Keys.Tab || key == (Keys.Tab | Keys.Shift))
         {
             var l = hits.Where(h => h.Go != null).ToList(); if (l.Count == 0) return true;
             int i = l.FindIndex(h => h.Id == focus); i = key == Keys.Tab ? (i + 1) % l.Count : (i <= 0 ? l.Count : i) - 1;
-            focus = l[i].Id; Invalidate(); return true;
+            focus = l[i].Id; Redraw(); return true;
         }
+        if (key == Keys.Enter && focus == "" && ask == null && !tuning && !drawer && !welcome) { Chat c = Config.HasChats ? snap.Chats.FirstOrDefault(q => q.NeedsYou) : null; if (c != null) OpenChat(c); return true; }
         if (key == Keys.Enter || key == Keys.Space) { Hit h = hits.LastOrDefault(q => q.Id == focus && q.Go != null); if (h != null) h.Go(); return true; }
         return base.ProcessCmdKey(ref m, key);
     }
 
     // ---------------------------------------------------------------- drawing
 
-    Font F(string name, float px) { string key = name + px + "/" + k; Font f; if (!fonts.TryGetValue(key, out f)) fonts[key] = f = new Font(name, px * k, FontStyle.Regular, GraphicsUnit.Pixel); return f; }
-    static readonly StringFormat Fmt = new StringFormat(StringFormat.GenericTypographic) { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces };
-    float Width_(string t, Font f) { return g.MeasureString(t, f, 10000, Fmt).Width / k; }
-    // Parts outside the area that Windows asked for are not drawn.
-    RectangleF clip;
-    bool Skip(float x, float y, float w, float h) { return !clip.IntersectsWith(new RectangleF(x * k - 2, y * k - 2, w * k + 4, h * k + 4)); }
-    void T(string t, Font f, Color c, float x, float y, float w = 2000)
-    {
-        float h; if (!heights.TryGetValue(f, out h)) heights[f] = h = f.Height * 1.2f; // Font.Height asks the screen each time
-        if (!Skip(x, y, w, h / k)) using (var b = new SolidBrush(c)) g.DrawString(t, f, b, new RectangleF(x * k, y * k, w * k, h), Fmt);
-    }
-    void TR(string t, Font f, Color c, float right, float y) { T(t, f, c, right - Width_(t, f), y); }
-    void Fill(Color c, float x, float y, float w, float h, float r)
-    {
-        if (Skip(x, y, w, h)) return;
-        // Smooth edges are slow, so only the outer part gets them. The middle overlaps it a little.
-        int m = (int)Math.Ceiling(r * k * 0.3f) + 2; var mid = Rectangle.FromLTRB((int)Math.Ceiling(x * k) + m, (int)Math.Ceiling(y * k) + m, (int)((x + w) * k) - m, (int)((y + h) * k) - m);
-        using (var b = new SolidBrush(c)) using (var p = Round(x * k, y * k, w * k, h * k, r * k))
-        {
-            bool split = mid.Width > 8 && mid.Height > 8; if (split) p.AddRectangle(Rectangle.Inflate(mid, -2, -2));
-            g.FillPath(b, p);
-            if (split) { g.SmoothingMode = SmoothingMode.None; g.FillRectangle(b, mid); g.SmoothingMode = SmoothingMode.AntiAlias; }
-        }
-    }
-    static GraphicsPath Round(float x, float y, float w, float h, float r)
-    {
-        var p = new GraphicsPath(); r = Math.Min(r, Math.Min(w, h) / 2); if (r < 0.5f) { p.AddRectangle(new RectangleF(x, y, w, h)); return p; }
-        float d = r * 2; p.AddArc(x, y, d, d, 180, 90); p.AddArc(x + w - d, y, d, d, 270, 90); p.AddArc(x + w - d, y + h - d, d, d, 0, 90); p.AddArc(x, y + h - d, d, d, 90, 90); p.CloseFigure(); return p;
-    }
-    void Rule(float x, float y, float w) { using (var p = new Pen(Line, Math.Max(1, k))) g.DrawLine(p, x * k, y * k, (x + w) * k, y * k); }
-    void Tap(string id, float x, float y, float w, float h, Action go)
-    {
-        hits.Add(new Hit { Id = id, R = new RectangleF(x * k, y * k, w * k, h * k), Go = go });
-        if (focus == id) using (var p = new Pen(Ink, 2 * k)) using (var r = Round((x - 4) * k, (y - 4) * k, (w + 8) * k, (h + 8) * k, 12 * k)) g.DrawPath(p, r);
-    }
-    void Dot(Color c, float x, float y) { using (var b = new SolidBrush(c)) g.FillEllipse(b, x * k, y * k, 10 * k, 10 * k); }
-
     static string Gb(long b) { return b >= 1L << 30 ? (b / 1073741824.0).ToString("0.0") + " GB" : (b >> 20) + " MB"; }
     static string Count(int n, string what) { return n + " " + what + (n == 1 ? "" : "s"); }
     static string Ago(DateTime utc) { var t = DateTime.UtcNow - utc; return t.TotalMinutes < 1 ? "just now" : t.TotalHours < 1 ? (int)t.TotalMinutes + " min" : (int)t.TotalHours + " h " + t.Minutes + " min"; }
 
-    protected override void OnPaint(PaintEventArgs e) { Draw(e.Graphics, ClientSize); }
-
-    void Draw(Graphics gr, Size size)
+    void Layout_(Size size)
     {
-        g = gr; clip = g.VisibleClipBounds; k = Math.Min(size.Width / 1920f, size.Height / 1080f); if (k <= 0) return;
-        float W = size.Width / k, H = size.Height / k;
-        hits.Clear(); g.Clear(Bg); g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-        const float M = 64; const float phoneW = 352;
+        k = Math.Min(size.Width / 1920f, size.Height / 1080f); now.Clear(); hits.Clear(); if (k <= 0) return;
+        float W = size.Width / k, H = size.Height / k; const float M = 56;
         if (welcome) { Welcome(W, H); if (toast != "") Toast(M, H - 80, W - 2 * M); return; }
-        float right = W - M - phoneW, beside = right - M - 24; // the last column holds the emulator, with the Gaming mode button below it
-        float left = Config.HasEmulator || tuning ? beside : W - M; // the other parts: M..left. They stay clear of the customise panel.
-
-        Header(M, left);
-        bool meters = Config.Shown("meters"), mem = Config.Shown("memory"), wins = Config.Shown("windows");
-        if (meters)
-        {
-            float third = (left - M - 2 * 48) / 3;
-            Gauge("CPU", snap.Cpu, Math.Round(snap.Cpu) + "%", "of all " + Environment.ProcessorCount + " threads", cpu, M, 196, third);
-            double r = 100.0 * snap.RamUsed / Math.Max(1, snap.RamTotal);
-            Gauge("Memory", r, (snap.RamUsed / 1073741824.0).ToString("0.0") + " GB", "in use of " + Gb(snap.RamTotal), ram, M + third + 48, 196, third);
-            Gauge("Disk", snap.DiskTotal > 0 && snap.DiskFree < snap.DiskTotal * 0.05 ? 95 : snap.DiskTotal > 0 && snap.DiskFree < snap.DiskTotal * 0.10 ? 80 : 0, (snap.DiskFree >> 30) + " GB free", "of " + (snap.DiskTotal >> 30) + " GB, " + Math.Round(snap.DiskBusy) + "% busy", disk, M + 2 * (third + 48), 196, third);
-        }
-
-        // The panels below share the room of those that are turned off.
-        float top = meters ? 448 : 196, h = H - top - 168; bool two = Config.HasChats || snap.Jobs.Count > 0 ? mem || wins : mem && wins;
-        float split = M + (left - M) * (Config.HasChats ? 0.58f : 0.5f), w1 = two ? split - M - 32 : left - M, x2 = split + 32, w2 = left - split - 32;
-        if (Config.HasChats)
-        {
-            ChatsPart(M, top, w1, h);
-            float used = mem ? MemoryPart(x2, top, w2, !wins ? Math.Min(10, (int)((h - 52) / 40)) : meters ? 3 : 6) + 24 : 0;
-            if (wins) WindowsPart(x2, top + used, w2, h - used, 40);
-        }
-        else
-        {
-            float room = h - (Config.HasLinux ? 128 : 0);
-            if (wins) WindowsPart(M, top, w1, room, 50);
-            // CI jobs go below the memory list, or into the column that is free.
-            bool both = wins && mem; float used = mem ? MemoryPart(wins ? x2 : M, top, wins ? w2 : w1, wins ? snap.Jobs.Count > 0 ? 4 : 7 : Math.Min(10, (int)((room - 52) / 40))) + 12 : 0, cy = both ? used : -10;
-            CiPart(wins || mem ? x2 : M, top + cy, wins || mem ? w2 : w1, CiRows((wins || mem ? h : room) - cy));
-            if (Config.HasLinux) { float by = top + h - 104; Rule(M, by, w1); LinuxTool(M, by + 18, w1); }
-        }
-        if (Config.HasEmulator) EmulatorPart(right, 64, phoneW, H);
-        BottomBar(M, H - 108, Config.HasEmulator || Config.HasGaming || tuning ? beside : W - M, right, phoneW);
-        if (toast != "") Toast(M, H - 168, left - M);
-        if (tuning) TunePart(W, H);
-        if (ask != null) Dialog(W, H);
+        Screen_(W, H, M);
     }
 
     void Welcome(float W, float H)
@@ -718,310 +657,40 @@ class Dashboard : Form
         Fill(main ? hot ? AccentHot : Accent : hot ? ButtonHot : Button_, x, y, w, 54, 10);
         T(text, f, main ? OnAccent : Ink, x + (w - tw) / 2, y + 14); Tap(id, x, y, w, 54, go); return w;
     }
-    void Para(string t, Font f, Color c, float x, float y, float w, float h)
-    {
-        using (var b = new SolidBrush(c)) using (var fm = new StringFormat(StringFormat.GenericTypographic)) g.DrawString(t, f, b, new RectangleF(x * k, y * k, w * k, h * k), fm);
-    }
-
-    void Header(float x, float right)
-    {
-        T(DateTime.Now.ToString("HH:mm"), F(Big, 72), Ink, x - 3, 48);
-        float w = Width_(DateTime.Now.ToString("HH:mm"), F(Big, 72));
-        T(DateTime.Now.ToString("dddd"), F(BodyBold, 20), Ink, x + w + 24, 72); T(DateTime.Now.ToString("d MMMM"), F(Body, 20), Dim, x + w + 24, 100);
-        float rx = right;
-        if (snap.Battery >= 0)
-        {
-            string t = snap.Battery + "%"; TR(t, F(BodyBold, 18), snap.Battery < 20 && !snap.Charging ? Red : Ink, rx, 84); rx -= Width_(t, F(BodyBold, 18)) + 10;
-            TR(snap.Charging ? "\uE945" : "\uE83F", F(Icons, 20), Dim, rx, 86); rx -= 20 + 36;
-        }
-        if (snap.Volume >= 0)
-        {
-            float vw = 130; rx -= vw; float v = snap.Muted ? 0 : snap.Volume;
-            Fill(Line, rx, 94, vw, 6, 3); if (v > 0.01f) Fill(Ink, rx, 94, vw * v, 6, 3); Fill(Ink, rx + vw * v - 7, 90, 14, 14, 7);
-            hits.Add(new Hit { Id = "volume", R = new RectangleF(rx * k, 76 * k, vw * k, 42 * k) });
-            T(snap.Muted ? "\uE74F" : "\uE767", F(Icons, 20), hover == "mute" ? Ink : Dim, rx - 38, 86); Tap("mute", rx - 46, 78, 36, 38, () => { Sound.ToggleMute(); Peek(); }); rx -= 38 + 36;
-        }
-        if (snap.Network != "")
-        {
-            Color c = snap.Network == "Offline" ? Red : Ink; float a = Width_(snap.Network, F(BodyBold, 18)); TR(snap.Network, F(BodyBold, 18), c, rx, 84);
-            T(snap.Network == "Wired" ? "\uE839" : "\uE701", F(Icons, 20), Dim, rx - a - 32, 86);
-            Tap("net", rx - a - 40, 76, a + 48, 42, () => Settings_("ms-settings:network")); rx -= a + 32 + 36;
-        }
-        float from = x + Width_("00:00", F(Big, 72)) + 24 + Math.Max(Width_(DateTime.Now.ToString("dddd"), F(BodyBold, 20)), Width_(DateTime.Now.ToString("d MMMM"), F(Body, 20))) + 56;
-        if (Config.HasLimits) LimitsPart(from, rx - 12 - from);
-    }
-
-    void Gauge(string name, double pct, string big, string sub, Queue<double> past, float x, float y, float w)
-    {
-        Color c = pct >= 90 ? Red : pct >= 75 ? Amber : Accent;
-        T(name, F(BodyBold, 20), Dim, x, y); T(big, F(Big, 60), Ink, x - 2, y + 26); T(sub, F(Body, 18), Dim, x, y + 104, w);
-        float gy = y + 142, gh = 56; if (Skip(x, gy, w, gh + 2)) return; double[] v = past.ToArray();
-        Rule(x, gy + gh, w);
-        if (v.Length < 2) return;
-        float step = w / 89f, sx = x + w - (v.Length - 1) * step; var pts = new List<PointF>();
-        for (int i = 0; i < v.Length; i++) pts.Add(new PointF((sx + i * step) * k, (gy + gh - gh * (float)Math.Max(0.01, v[i] / 100)) * k));
-        using (var p = new GraphicsPath())
-        {
-            p.AddLines(pts.ToArray()); p.AddLine(pts[pts.Count - 1], new PointF((x + w) * k, (gy + gh) * k)); p.AddLine(new PointF((x + w) * k, (gy + gh) * k), new PointF(sx * k, (gy + gh) * k)); p.CloseFigure();
-            using (var b = new SolidBrush(Color.FromArgb(38, c))) g.FillPath(b, p);
-        }
-        using (var p = new Pen(c, 2 * k) { LineJoin = LineJoin.Round }) g.DrawLines(p, pts.ToArray());
-    }
-
-    void ChatsPart(float x, float y, float w, float h)
-    {
-        int n = snap.Chats.Count;
-        string head = !snap.T3Up ? "T3 Code is not running" : !snap.ChatsKnown ? "Chats can't be read right now" : n == 0 ? "No chats running" : Count(n, "chat");
-        T(head, F(Big, 28), Ink, x, y);
-        if (n > 0)
-        {
-            int need = snap.Chats.Count(c => c.NeedsYou), run = snap.Chats.Count(c => !c.NeedsYou && c.State == "running"), rest = n - need - run; float hx = x + Width_(head, F(Big, 28)) + 20;
-            if (need > 0) { string t = need + (need == 1 ? " needs" : " need") + " your answer"; T(t, F(BodyBold, 18), Amber, hx, y + 9); hx += Width_(t, F(BodyBold, 18)) + 16; }
-            T((run > 0 ? run + " running" : "") + (run > 0 && rest > 0 ? ", " : "") + (rest > 0 ? rest + " waiting" : ""), F(Body, 18), Dim, hx, y + 9);
-            if (snap.Helpers > 0) TR("+ " + Count(snap.Helpers, "helper agent"), F(Body, 18), Dim, x + w, y + 9);
-        }
-        // CI jobs share this space. They get at least 3 rows, and the chats move closer together when they would not fit.
-        float room = h - 50 - 116; int jobs = CiRows(room - Math.Min(n, 3) * 54); room -= CiHeight(jobs);
-        bool close = jobs > 0 && n * 54 > room; float cy = y + 50, row = close ? 38 : 54; int fit = Math.Max(1, (int)(room / row));
-        if (n == 0) T(!snap.T3Up ? "It normally starts by itself within a few minutes." : snap.ChatsKnown ? "Chats you start from any device show up here." : "This can happen after a T3 Code update.", F(Body, 18), Dim, x, cy);
-        var order = snap.Chats.OrderByDescending(c => c.NeedsYou).ToList(); int shown = n > fit ? fit - 1 : n; if (chatPage * shown >= n) chatPage = 0; int from = chatPage * shown, to = Math.Min(n, from + shown);
-        for (int i = from; i < to; i++, cy += row)
-        {
-            Chat c = order[i]; Color s = c.NeedsYou ? Amber : c.State == "running" ? Good : Dim;
-            Rule(x, cy, w); Dot(s, x + 2, cy + (close ? 14 : 15));
-            string st = c.NeedsYou ? "Needs your answer" : c.State == "running" ? Ago(c.Since) : c.State == "waiting" ? "Waiting" : c.State == "queued" ? "Queued" : "Starting"; float sw = Width_(st, F(Body, 18));
-            if (close) { Row(c.Title, c.Project, st, c.NeedsYou ? Amber : Dim, x, cy, w); continue; }
-            T(c.Title, F(BodyBold, 19), Ink, x + 28, cy + 5, w - 28 - sw - 24); T(c.Project, F(Body, 16), Dim, x + 28, cy + 28, w - 28 - sw - 24); TR(st, F(Body, 18), c.NeedsYou ? Amber : Dim, x + w, cy + 6);
-        }
-        if (n > shown) { cy = y + 50 + shown * row; Rule(x, cy, w); T(More(n, from, to), F(Body, 18), hover == "chats" ? Ink : Dim, x + 28, cy + (close ? 6 : 12)); Tap("chats", x, cy + 2, w, close ? 34 : 42, () => { chatPage++; Invalidate(); }); }
-
-        CiPart(x, y + h - 124 - CiHeight(jobs), w, jobs);
-
-        // what work mode keeps running
-        float by = y + h - 104, col = w / (Config.HasLinux ? 3 : 2); Rule(x, by, w); by += 18;
-        Tool("T3 Code", snap.T3Up ? "Running" : "Stopped", snap.T3Up ? Good : Red, x, by, col);
-        Tool("Other devices", !snap.T3Up ? "Can't connect" : snap.Tunnel ? "Can connect" : "Can't connect", snap.T3Up && snap.Tunnel ? Good : Amber, x + col, by, col);
-        if (Config.HasLinux) LinuxTool(x + 2 * col, by, col);
-    }
-    // One line: the name, more about it in grey, and a short state on the right.
-    void Row(string name, string about, string state, Color c, float x, float y, float w)
-    {
-        Font f = F(BodyBold, 18); float sw = Width_(state, F(Body, 17)), room = w - 28 - sw - 24, nw = Math.Min(Width_(name, f) + 2, room * 0.6f);
-        T(name, f, Ink, x + 28, y + 6, nw); T(about, F(Body, 17), Dim, x + 28 + nw + 14, y + 7, room - nw - 14); TR(state, F(Body, 17), c, x + w, y + 7);
-    }
-
-    // What the CI runners inside Linux are doing. Left out while no job runs.
-    int CiRows(float room) { return Math.Min(snap.Jobs.Count, Math.Max(3, (int)((room - CiHead) / CiRow))); }
-    const float CiHead = 58, CiRow = 38;
-    static float CiHeight(int rows) { return rows == 0 ? 0 : CiHead + rows * CiRow; }
-    void CiPart(float x, float y, float w, int rows)
-    {
-        int n = snap.Jobs.Count; if (rows == 0) return;
-        T(Count(n, "CI job"), F(Big, 28), Ink, x, y + 10);
-        int shown = n > rows ? rows - 1 : n; if (ciPage * shown >= n) ciPage = 0; int from = ciPage * shown, to = Math.Min(n, from + shown); float cy = y + CiHead;
-        for (int i = from; i < to; i++, cy += CiRow)
-        {
-            Job j = snap.Jobs[i]; Rule(x, cy, w); Dot(Good, x + 2, cy + 14);
-            Row(j.Name, j.Repo + (j.Repo != "" && j.Step != "" ? ", " : "") + j.Step, (DateTime.UtcNow - j.Since).TotalMinutes < 1 ? "under 1 min" : Ago(j.Since), Dim, x, cy, w);
-        }
-        if (n > shown) { cy = y + CiHead + shown * CiRow; Rule(x, cy, w); T(More(n, from, to), F(Body, 17), hover == "ci" ? Ink : Dim, x + 28, cy + 7); Tap("ci", x, cy + 2, w, 34, () => { ciPage++; Invalidate(); }); }
-    }
-
-    // With a CI user, Linux is expected to run all the time. Without one it is fine when it is off.
-    void LinuxTool(float x, float y, float w)
-    {
-        bool ci = Config.CiUser != "";
-        Tool(ci ? "Linux (CI)" : "Linux", !snap.Linux ? ci ? "Stopped" : "Off" : snap.CiJobs > 0 && snap.Jobs.Count == 0 ? "Job running" : (ci && snap.Jobs.Count == 0 ? "Ready, " : "Running, ") + Gb(snap.LinuxBytes), snap.Linux ? Good : ci ? Red : Dim, x, y, w);
-    }
-    static string More(int n, int from, int to) { return (from + 1) + "\u2013" + to + " of " + n + ". Show " + (to >= n ? "the first ones" : "the next ones"); }
-    void Tool(string name, string state, Color c, float x, float y, float w) { Dot(c, x + 2, y + 8); T(name, F(BodyBold, 18), Ink, x + 24, y, w - 30); T(state, F(Body, 17), Dim, x + 24, y + 26, w - 30); }
-
-    // Returns its height.
-    float MemoryPart(float x, float y, float w, int rows)
-    {
-        T("Using the most memory", F(Big, 28), Ink, x, y);
-        float cy = y + 52; var top = snap.Apps.OrderByDescending(a => a.Bytes).Take(rows).ToList(); long max = top.Count > 0 ? Math.Max(1, top[0].Bytes) : 1;
-        foreach (AppUse a in top)
-        {
-            string mem = Gb(a.Bytes), c = a.Cpu >= 0.5 ? Math.Round(a.Cpu) + "% CPU" : "";
-            T(Names.Of(a.Name), F(Body, 18), Ink, x, cy, w - 200); TR(mem, F(BodyBold, 18), Ink, x + w, cy); TR(c, F(Body, 16), Dim, x + w - 92, cy + 2);
-            Fill(Line, x, cy + 27, w, 3, 1.5f); Fill(Dim, x, cy + 27, Math.Max(3, w * a.Bytes / max), 3, 1.5f); cy += 40;
-        }
-        return 52 + rows * 40;
-    }
-
-    // ---- how much of the week each AI account has left
-    static Color LimitColor(double used, Color fine) { return used >= 90 ? Red : used >= 75 ? Amber : fine; }
-    static bool Over(Limit l) { return l.Resets != DateTime.MinValue && l.Resets < DateTime.UtcNow; } // a new week began and T3 Code has not asked again yet
-    static string PercentLeft(double used) { double left = 100 - used; return (left > 0 && left < 1 ? "<1" : Math.Floor(left).ToString()) + "%"; }
-    static readonly string[] Providers = { "claudeAgent", "codex", "antigravity", "grok", "cursor" }; // cursor is Grok Build in T3 Code
-    // Always in the same place: by provider, then by name. When not all of them fit, those with the most left are dropped.
-    List<Limit> LimitOrder(int n)
-    {
-        return snap.Limits.OrderByDescending(l => Over(l) ? 0 : l.Used).Take(n).OrderBy(l => { int at = Array.IndexOf(Providers, l.Driver); return at < 0 ? Providers.Length : at; }).ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase).ToList();
-    }
-    // T3 Code asks again every few minutes. After hours without an answer the number may be wrong.
-    static bool Old(Limit l) { return (DateTime.UtcNow - l.Checked).TotalHours >= 6; }
-    static string LimitReset(Limit l)
-    {
-        if (Over(l)) return l.Monthly ? "new month" : "new week"; if (Old(l)) { double h = (DateTime.UtcNow - l.Checked).TotalHours; return h < 48 ? (int)h + " h old" : (int)(h / 24) + " d old"; }
-        if (l.Resets == DateTime.MinValue) return l.Monthly ? "monthly" : "";
-        double min = (l.Resets - DateTime.UtcNow).TotalMinutes; if (min < 60) return "in " + Math.Max(1, (int)min) + " min";
-        DateTime at = l.Resets.ToLocalTime(); double days = (at.Date - DateTime.Today).TotalDays; return days == 0 ? "today " + at.ToString("HH:mm") : days < 7 ? at.ToString("ddd HH:mm") : at.ToString("d MMM");
-    }
-    // Another weekly limit of the same account, only when it is running out.
-    static string LimitExtra(Limit l) { return l.Extra == "" || Over(l) || l.ExtraUsed < 75 ? "" : PercentLeft(l.ExtraUsed) + " " + l.Extra; } // the number first, because a long name is cut off
-    // Between the date and the network: a ring for each account, with the logo of its provider inside.
-    void LimitsPart(float x, float w)
-    {
-        int n = Math.Min(snap.Limits.Count, (int)(w / 72)); if (n <= 0) return;
-        float cell = Math.Min(116, w / n);
-        foreach (Limit l in LimitOrder(n)) { LimitRing(l, x, cell); x += cell; }
-    }
-    // The logo and the number take turns, two seconds each.
-    void LimitRing(Limit l, float x, float w)
-    {
-        const float y = 44, d = 52, thick = 4; bool over = Over(l), old = Old(l) && !over, full = l.Used >= 100 && !over; float mid = x + w / 2, rx = mid - d / 2; Color ink = full ? Dim : Ink;
-        if (!Skip(rx, y, d, d))
-        {
-            var r = new RectangleF((rx + thick / 2) * k, (y + thick / 2) * k, (d - thick) * k, (d - thick) * k); float left = over ? 100 : 100 - (float)l.Used; LineCap cap = left >= 100 ? LineCap.Flat : LineCap.Round;
-            using (var p = new Pen(full ? Color.FromArgb(110, Red) : Line, thick * k)) g.DrawEllipse(p, r); // nothing left: an empty ring in red
-            if (left > 0) using (var p = new Pen(over ? Dim : LimitColor(l.Used, Accent), thick * k) { StartCap = cap, EndCap = cap }) g.DrawArc(p, r, -90, Math.Max(1, 3.6f * left));
-            GraphicsPath logo = Logo.Of(l.Driver == "cursor" && l.Name.IndexOf("grok", StringComparison.OrdinalIgnoreCase) >= 0 ? "grok" : l.Driver); const float size = 19;
-            if (!over && ticks / 2 % 2 == 1) Middle(PercentLeft(l.Used), F(BodyBold, 15.5f), old ? Dim : LimitColor(l.Used, Ink), mid + 2, y + d / 2 - 10.5f, d); // Windows draws small numbers a little narrower than it measures them
-            else if (logo != null) using (var q = (GraphicsPath)logo.Clone()) using (var m = new Matrix(size / Logo.Size * k, 0, 0, size / Logo.Size * k, (mid - size / 2) * k, (y + (d - size) / 2) * k)) using (var b = new SolidBrush(ink)) { q.Transform(m); g.FillPath(b, q); }
-            else Middle(l.Name.Substring(0, Math.Min(1, l.Name.Length)), F(BodyBold, 18), ink, mid, y + d / 2 - 12, d);
-        }
-        string extra = LimitExtra(l), when = LimitReset(l); float least = 11 / k, sp = Math.Max(14, least); Font small = F(Body, sp); // still readable on a small screen
-        if (when.StartsWith("today ") && Width_(when, small) > w - 4) when = when.Substring(6);
-        Middle(LimitShort(l), F(Body, Math.Max(15, least)), ink, mid, y + 57, w - 8); Middle(when, small, l.Used >= 75 && !over && !old ? Ink : Dim, mid, y + 78, w - 4);
-        if (extra != "") Middle(extra, small, LimitColor(l.ExtraUsed, Dim), mid, y + 78 + sp + 4, w - 4);
-    }
-    // The logo tells the provider, so two accounts of the same one only need what sets them apart: "Claude (Work)" becomes "Work".
-    string LimitShort(Limit l)
-    {
-        int a = l.Name.IndexOf('('), b = l.Name.LastIndexOf(')'); if (a < 1 || b < a + 2) return l.Name;
-        return snap.Limits.Count(o => o.Driver == l.Driver) > 1 ? l.Name.Substring(a + 1, b - a - 1) : l.Name.Substring(0, a).Trim();
-    }
-    void Middle(string t, Font f, Color c, float mid, float y, float w) { float tw = Math.Min(w, Width_(t, f) + 1); T(t, f, c, mid - tw / 2, y, tw); }
-
-    void WindowsPart(float x, float y, float w, float h, float row)
-    {
-        float cy = y; int all = snap.Windows.Count;
-        T("Open windows", F(Big, 28), Ink, x, cy); if (all > 0) TR("Ctrl+Alt+D brings you back here", F(Body, 16), Dim, x + w, cy + 11); cy += 48;
-        if (all == 0) { T("None. Open something from the bar below.", F(Body, 18), Dim, x, cy); return; }
-        int fit = Math.Max(2, (int)((y + h + 12 - cy) / row)), shown = all > fit ? fit - 1 : all; if (winPage * shown >= all) winPage = 0; int from = winPage * shown, to = Math.Min(all, from + shown);
-        for (int i = from; i < to; i++, cy += row)
-        {
-            Win q = snap.Windows[i]; string id = "w" + q.Handle; IntPtr hnd = q.Handle; bool hot = hover == id || hover == id + "x";
-            if (hot) Fill(Hover, x - 10, cy - 6, w + 20, 38, 8);
-            Bitmap ic = q.Icon; if (ic != null) g.DrawImage(ic, x * k, (cy + 1) * k, 22 * k, 22 * k); else T("\uE737", F(Icons, 20), Dim, x + 1, cy + 3);
-            T(q.Title, F(Body, 18), hot ? Ink : Soft, x + 34, cy, w - 80);
-            Tap(id, x - 10, cy - 6, w - 20, 38, () => OpenWindows.Show(hnd));
-            T("\uE711", F(Icons, 14), hover == id + "x" ? Red : Dim, x + w - 16, cy + 6);
-            Tap(id + "x", x + w - 28, cy - 6, 38, 38, () => { OpenWindows.Close(hnd); });
-        }
-        if (all > shown) { cy = y + 48 + shown * row; T(More(all, from, to), F(Body, 18), hover == "wins" ? Ink : Dim, x + 34, cy); Tap("wins", x - 10, cy - 6, w + 20, 38, () => { winPage++; Invalidate(); }); }
-    }
-
-    void EmulatorPart(float x, float y, float w, float H)
-    {
-        bool running = snap.EmulatorBytes > 0;
-        string st = emuBusy ? emuText : !running ? "Off" : snap.Emulator == Emu.Ready ? "Ready" : snap.Emulator == Emu.Stuck ? "Not responding" : "Starting up";
-        Color c = emuBusy || (running && snap.Emulator == Emu.Starting) ? Amber : !running ? Dim : snap.Emulator == Emu.Ready ? Good : snap.Emulator == Emu.Stuck ? Red : Amber;
-        T("Android emulator", F(Big, 28), Ink, x, y); Dot(c, x + 2, y + 50); T(st + (running ? ", " + Gb(snap.EmulatorBytes) : ""), F(Body, 18), Dim, x + 22, y + 42);
-        // switch
-        float sx = x + w - 60, sy = y + 6; Switch_(running || emuBusy, sx, sy);
-        Tap("emu", sx, sy, 60, 32, EmulatorToggle);
-        float top = y + 88, ph = H - top - 64 - (Config.HasGaming ? 132 : 40), pw = ph * 0.45f; if (pw > w - 16) { pw = w - 16; ph = pw / 0.45f; } float px = x + (w - pw) / 2;
-        Fill(Raised, x, top - 8, w, ph + 16, 28);
-        lock (this)
-        {
-            var at = new Rectangle((int)Math.Round(px * k), (int)Math.Round(top * k), Math.Max(1, (int)Math.Round(pw * k)), Math.Max(1, (int)Math.Round(ph * k))); phoneSize = at.Size;
-            if (phone != null && running)
-            {
-                if (!Skip(px, top, pw, ph)) using (var b = new TextureBrush(phone, WrapMode.Clamp)) using (var p = Round(at.X, at.Y, at.Width, at.Height, 22 * k))
-                {
-                    if (phone.Size != at.Size) b.ScaleTransform((float)at.Width / phone.Width, (float)at.Height / phone.Height); // only until the next picture
-                    b.TranslateTransform(at.X, at.Y, MatrixOrder.Append); g.SmoothingMode = SmoothingMode.None; g.FillPath(b, p); g.SmoothingMode = SmoothingMode.AntiAlias;
-                }
-            }
-            else
-            {
-                string a = emuBusy ? emuText : !running ? "The emulator is off" : "No picture yet", b = !running ? "Starting takes a minute or two." : "It appears when Android has started.";
-                float my = top + ph / 2 - 30; T(a, F(BodyBold, 18), Ink, px + (pw - Width_(a, F(BodyBold, 18))) / 2, my); T(b, F(Body, 16), Dim, px + (pw - Width_(b, F(Body, 16))) / 2, my + 30);
-                if (!running && !emuBusy) { float qx = px + (pw - 180) / 2; Fill(hover == "emuon" ? ButtonHot : Button_, qx, my + 72, 180, 48, 10); T("Turn on", F(BodyBold, 19), Ink, qx + (180 - Width_("Turn on", F(BodyBold, 19))) / 2, my + 84); Tap("emuon", qx, my + 72, 180, 48, EmulatorToggle); }
-            }
-        }
-        if (running && snap.Emulator == Emu.Ready)
-        {
-            string a = (snap.EmulatorApp == "" ? "" : snap.EmulatorApp) + (snap.Remote ? (snap.EmulatorApp == "" ? "" : ", ") + "Computer connected" : "");
-            T(a, F(Body, 16), Dim, x + Math.Max(0, (w - Width_(a, F(Body, 16))) / 2), top + ph + 16, w);
-        }
-    }
-
-    void BottomBar(float x, float y, float left, float right, float w)
-    {
-        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); float bx = x - 16;
-        if (Config.HasChats) bx = App_("T3 Code", "\uE8BD", bx, y, () => OpenPage("T3 Code", "http://127.0.0.1:" + Config.T3Port));
-        bx = App_("Browser", "\uE774", bx, y, () => { if (Config.Browser != "") Launch("Browser", Config.Browser, ""); else OpenPage("Browser", "https://www.google.com/"); });
-        bx = App_("Terminal", "\uE756", bx, y, () => Launch("Terminal", Config.Terminal, ""));
-        if (Config.Editor != "") bx = App_(Config.EditorName, "\uE943", bx, y, () => Launch(Config.EditorName, Config.Editor, ""));
-        bx = App_("Files", "\uE8B7", bx, y, () => Launch("Files", "explorer.exe", "/separate,\"" + home + "\""));
-        bx = App_("Tasks", "\uE9D9", bx, y, () => Launch("Task Manager", "taskmgr.exe", ""));
-        bx = App_("Settings", "\uE713", bx, y, () => Settings_("ms-settings:"));
-        App_("Customise", "\uE790", bx, y, () => Tune(true));
-        float rx = left + 12; float bw = 92;
-        App_("Shut down", "\uE7E8", rx - bw, y, () => Power("Shut down?", "Shut down", "/s /t 0")); rx -= bw + 8;
-        App_("Restart", "\uE777", rx - bw, y, () => Power("Restart?", "Restart", "/r /t 0")); rx -= bw + 8;
-        rx -= 24; using (var p = new Pen(Line, Math.Max(1, k))) g.DrawLine(p, (rx + 8) * k, (y + 8) * k, (rx + 8) * k, (y + 56) * k); rx -= 12;
-        App_("Show desktop", "\uE7F4", rx - bw - 14, y, () => ToDesktop(Mode.Desktop), bw + 14); rx -= bw + 38;
-        bool auto = AtSignIn; App_(auto ? "Open at sign-in: on" : "Open at sign-in: off", auto ? "\uE73E" : "\uE7B5", rx - bw - 56, y, () => { AtSignIn = !AtSignIn; Say(AtSignIn ? "This screen now opens when you sign in." : "Your normal desktop now stays when you sign in.", false); }, bw + 56);
-
-        if (!Config.HasGaming) return;
-        bool busy = wanted != null || switching && mode == Mode.Work && gm.Phase != State.Off || gm.Busy; bool hot = hover == "game" && !busy;
-        Fill(busy ? Raised : hot ? AccentHot : Accent, right, y, w, 64, 14);
-        string t = gm.Phase == State.TurningOff ? "Starting work tools..." : busy ? "Switching..." : "Turn on Gaming mode"; Color ink = busy ? Dim : OnAccent; float tw = Width_(t, F(BodyBold, 21)), sx = right + (w - tw - 40) / 2;
-        T("\uE7FC", F(Icons, 26), ink, sx, y + 20); T(t, F(BodyBold, 21), ink, sx + 40, y + 18);
-        if (!busy) Tap("game", right, y, w, 64, GamingOn);
-    }
-    float App_(string name, string icon, float x, float y, Action go, float w = 92)
-    {
-        bool hot = hover == "a" + name; if (hot) Fill(Hover, x, y - 4, w, 72, 12);
-        T(icon, F(Icons, 28), hot ? Ink : Soft, x + (w - 28) / 2, y + 4); T(name, F(Body, 16), hot ? Ink : Soft, x + (w - Width_(name, F(Body, 16))) / 2, y + 39);
-        Tap("a" + name, x, y - 4, w, 72, go); return x + w + 2;
-    }
-
     void Toast(float x, float y, float w)
     {
-        Font f = F(Body, 18); float tw = Math.Min(w, Width_(toast, f) + 56); Fill(Hover, x, y, tw, 42, 10); Dot(toastBad ? Red : Good, x + 16, y + 16); T(toast, f, Ink, x + 38, y + 9, tw - 48);
+        Font f = F(Body, 18); float tw = Math.Min(w, Width_(toast, f) + 56); Fill(Hover, x, y, tw, 48, 14); Dot(toastBad ? Red : Good, x + 20, y + 19); T(toast, f, Ink, x + 42, y + 12, tw - 54);
     }
 
     void Dialog(float W, float H)
     {
-        using (var b = new SolidBrush(Color.FromArgb(Look.Now.Light ? 120 : 190, 6, 7, 9))) g.FillRectangle(b, 0, 0, W * k + 1, H * k + 1);
+        Veil(Color.FromArgb(Look.Now.Light ? 120 : 190, 6, 7, 9), 0, H + 1, W);
         hits.Clear(); float w = 620, h = 268, x = (W - w) / 2, y = (H - h) / 2; Ask a = ask; Fill(Panel, x, y, w, h, 18);
         T(a.Title, F(Big, 30), Ink, x + 36, y + 32, w - 72);
-        using (var b = new SolidBrush(Soft)) using (var fm = new StringFormat(StringFormat.GenericTypographic)) g.DrawString(a.Text, F(Body, 19), b, new RectangleF((x + 36) * k, (y + 84) * k, (w - 72) * k, 96 * k), fm);
+        Para(a.Text, F(Body, 19), Soft, x + 36, y + 84, w - 72, 96);
         float yw = Width_(a.Yes, F(BodyBold, 19)) + 52, bx = x + w - 36 - yw, by = y + h - 36 - 48; Color c = a.Danger ? Red : Accent;
         Fill(hover == "yes" ? ControlPaint.Light(c, 0.3f) : c, bx, by, yw, 48, 10); T(a.Yes, F(BodyBold, 19), a.Danger ? Look.Now.OnRed : OnAccent, bx + 26, by + 12);
-        Tap("yes", bx, by, yw, 48, () => { ask = null; focus = ""; hover = ""; a.Go(); Invalidate(); });
+        Tap("yes", bx, by, yw, 48, () => { ask = null; focus = ""; hover = ""; a.Go(); Redraw(); });
+        if (a.Other != null)
+        {
+            float ow = Width_(a.Other, F(BodyBold, 19)) + 52; bx -= ow + 16; Fill(hover == "other" ? ButtonHot : Button_, bx, by, ow, 48, 10); T(a.Other, F(BodyBold, 19), Ink, bx + 26, by + 12);
+            Tap("other", bx, by, ow, 48, () => { ask = null; focus = ""; hover = ""; a.GoOther(); Redraw(); });
+        }
         float nw = 120; Fill(hover == "no" ? ButtonHot : Button_, bx - nw - 16, by, nw, 48, 10); T("Cancel", F(BodyBold, 19), Ink, bx - nw - 16 + (nw - Width_("Cancel", F(BodyBold, 19))) / 2, by + 12);
-        Tap("no", bx - nw - 16, by, nw, 48, () => { ask = null; focus = ""; hover = ""; Invalidate(); });
+        Tap("no", bx - nw - 16, by, nw, 48, () => { ask = null; focus = ""; hover = ""; Redraw(); });
     }
 
     void Switch_(bool on, float x, float y) { Fill(on ? Accent : Line, x, y, 60, 32, 16); Fill(on ? Look.Now.Knob : Dim, x + (on ? 32 : 4), y + 4, 24, 24, 12); }
     void SmallSwitch(bool on, float x, float y) { Fill(on ? Accent : Line, x, y, 48, 24, 12); if (!on) Outline(Dim, x, y, 48, 24, 12, 1); Fill(on ? Look.Now.Knob : Dim, x + (on ? 27 : 3), y + 3, 18, 18, 9); }
-    void Outline(Color c, float x, float y, float w, float h, float r, float thick) { using (var p = new Pen(c, thick * k)) using (var q = Round(x * k, y * k, w * k, h * k, r * k)) g.DrawPath(p, q); }
 
     // ---------------------------------------------------------------- customise: panels and colors, over the right side so the rest shows each change at once
 
     const float TuneWidth = 480;
-    void Tune(bool open) { bool byKey = focus != ""; tuning = open; hover = ""; focus = !byKey ? "" : open ? "tclose" : "aCustomise"; Invalidate(); }
+    void Tune(bool open) { bool byKey = focus != ""; tuning = open; hover = ""; focus = !byKey ? "" : open ? "tclose" : "aCustomise"; Redraw(); }
 
     void Keep(params string[] keysAndValues)
     {
-        Config.UseLook(); BackColor = Bg; Invalidate();
+        Config.UseLook(); BackColor = Bg; Redraw();
         try { Config.Save(Note.Dir, keysAndValues); } catch (Exception e) { Say("This change could not be saved: " + e.Message, true); }
     }
     void ToggleSaving() { Config.SavePower = !Config.SavePower; Saving.Changed(); Keep("save_power", Config.SavePower ? "" : "off"); string t = "Full power is coming back. This can take a few seconds."; if (!Config.SavePower && !Gaming) if (mode == Mode.Work) Say(t, false); else Balloon(t, true); }
@@ -1044,7 +713,7 @@ class Dashboard : Form
     void TunePart(float W, float H)
     {
         hits.Clear(); float w = TuneWidth, x = W - w, m = x + 32, iw = w - 64, y = 36;
-        Fill(Panel, x, -1, w + 2, H + 2, 0); using (var p = new Pen(ButtonHot, Math.Max(1, k))) g.DrawLine(p, x * k, 0, x * k, H * k);
+        Fill(Panel, x, -1, w + 2, H + 2, 0); Stroke(ButtonHot, 1, x, 0, x, H);
         T("Customise", F(Big, 30), Ink, m - 1, y);
         if (hover == "tclose") Fill(ButtonHot, m + iw - 29, y + 2, 40, 40, 8);
         T("\uE711", F(Icons, 18), hover == "tclose" ? Ink : Dim, m + iw - 18, y + 13); Tap("tclose", m + iw - 29, y + 2, 40, 40, () => Tune(false));
@@ -1053,15 +722,17 @@ class Dashboard : Form
         foreach (string[] v in Config.Panels())
         {
             string part = v[0], id = "p" + part; bool on = Config.Shown(part);
-            if (hover == id) Fill(Button_, m - 12, y, iw + 24, 38, 8);
-            T(v[1], F(Body, 19), Ink, m, y + 6, iw - 80); SmallSwitch(on, m + iw - 48, y + 7);
-            Tap(id, m - 12, y, iw + 24, 38, () => Keep("hide", Config.Show(part, !on))); y += 38;
+            if (hover == id) Fill(Button_, m - 12, y, iw + 24, 34, 8);
+            T(v[1], F(Body, 18), Ink, m, y + 5, iw - 80); SmallSwitch(on, m + iw - 48, y + 5);
+            Tap(id, m - 12, y, iw + 24, 34, () => Keep("hide", Config.Show(part, !on))); y += 34;
         }
         if (Config.FoundGaming)
         {
-            if (hover == "psave") Fill(Button_, m - 12, y, iw + 24, 38, 8);
-            T("Save battery in Work mode", F(Body, 19), Ink, m, y + 6, iw - 80); SmallSwitch(Config.SavePower, m + iw - 48, y + 7); Tap("psave", m - 12, y, iw + 24, 38, ToggleSaving); y += 38;
+            if (hover == "psave") Fill(Button_, m - 12, y, iw + 24, 34, 8);
+            T("Save battery in Work mode", F(Body, 18), Ink, m, y + 5, iw - 80); SmallSwitch(Config.SavePower, m + iw - 48, y + 5); Tap("psave", m - 12, y, iw + 24, 34, ToggleSaving); y += 34;
         }
+        bool auto = !demo && AtSignIn; if (hover == "psign") Fill(Button_, m - 12, y, iw + 24, 34, 8);
+        T("Open Work mode at sign-in", F(Body, 18), Ink, m, y + 5, iw - 80); SmallSwitch(auto, m + iw - 48, y + 5); Tap("psign", m - 12, y, iw + 24, 34, () => { AtSignIn = !AtSignIn; Redraw(); }); y += 34;
 
         y += 24; T("Theme", F(BodyBold, 18), Dim, m, y); y += 36;
         const float cw = 128, ch = 68; string chosen = Config.Theme == "" ? Look.Themes[0].Id : Config.Theme;
@@ -1118,7 +789,7 @@ class Dashboard : Form
     {
         using (var b = new Bitmap(32, 32))
         {
-            using (var q = Graphics.FromImage(b)) using (var p = Round(1, 3, 30, 26, 7)) using (var bg = new SolidBrush(c)) using (var w = new SolidBrush(Color.FromArgb(5, 26, 15)))
+            using (var q = Graphics.FromImage(b)) using (var p = Marks.Round(1, 3, 30, 26, 7)) using (var bg = new SolidBrush(c)) using (var w = new SolidBrush(Color.FromArgb(5, 26, 15)))
             { q.SmoothingMode = SmoothingMode.AntiAlias; q.FillPath(bg, p); q.FillRectangle(w, 8, 17, 4, 7); q.FillRectangle(w, 14, 12, 4, 12); q.FillRectangle(w, 20, 8, 4, 16); }
             return System.Drawing.Icon.FromHandle(b.GetHicon());
         }
@@ -1142,9 +813,12 @@ class Dashboard : Form
         {
             string[] v = t.Split('|'); s.Limits.Add(new Limit { Name = v[0], Driver = v[4], Used = int.Parse(v[1]), Resets = DateTime.UtcNow.AddHours(int.Parse(v[2])), Checked = DateTime.UtcNow, Extra = v[3], ExtraUsed = v[3] == "" ? 0 : 22 });
         }
+        if (scene == "demo-busy") { s.RamUsed = (long)(15.6 * (1L << 30)); s.Cpu = 97; s.DiskBusy = 96; }
+        if (scene == "demo-phone") { s.EmulatorBytes = 2600L << 20; s.Emulator = Emu.Ready; s.EmulatorApp = "com.example.shop"; }
         if (!Config.HasChats) return;
         s.T3Up = s.ChatsKnown = s.Tunnel = true;
-        s.Chats.Add(new Chat { Title = "Add dark mode to settings", Project = "shop-app", State = "running", Since = DateTime.UtcNow.AddMinutes(-12), NeedsYou = true });
+        if (scene == "demo-quiet") return;
+        s.Chats.Add(new Chat { Title = "Add dark mode to settings", Project = "shop-app", State = "running", Since = DateTime.UtcNow.AddMinutes(-12), NeedsYou = scene != "demo-calm" });
         s.Chats.Add(new Chat { Title = "Fix the slow product search", Project = "shop-api", State = "running", Since = DateTime.UtcNow.AddMinutes(-34) });
         s.Chats.Add(new Chat { Title = "Write tests for checkout", Project = "shop-app", State = "queued", Since = DateTime.UtcNow });
     }
@@ -1153,24 +827,27 @@ class Dashboard : Form
     {
         if (scene.StartsWith("demo") || scene == "welcome")
         {
-            var e = new Dashboard { snap = new Snap(), welcome = scene == "welcome", tuning = scene.StartsWith("demo-customise"), demo = true, ticks = scene == "demo-numbers" ? 2 : 0 }; Demo(scene, e.snap);
-            var rn = new Random(4); double c = 23; for (int i = 0; i < 90; i++) { c = Math.Max(6, Math.Min(70, c + rn.Next(-7, 8))); Push(e.cpu, c); Push(e.ram, 54 + i * 0.03); Push(e.disk, rn.Next(10) > 7 ? rn.Next(5, 40) : 2); }
+            var e = new Dashboard { snap = new Snap(), welcome = scene == "welcome", tuning = scene.StartsWith("demo-customise"), demo = true }; Demo(scene, e.snap);
+            var rn = new Random(4); double c = 23; for (int i = 0; i < 90; i++) { c = Math.Max(6, Math.Min(70, c + rn.Next(-7, 8))); e.cpu.Add(c); e.ram.Add(54 + i * 0.03); e.disk.Add(rn.Next(10) > 7 ? rn.Next(5, 40) : 2); }
+            if (scene == "demo-find") e.find = "s"; if (scene == "demo-hover") e.hover = "chat/1"; if (scene == "demo-power") e.PowerMenu();
+            if (scene == "demo-apps") { e.drawer = true; menu = "Calculator|Calendar|Camera|Clock|Docker Desktop|Figma|Firefox|Git Bash|GIMP|Inkscape|Notepad|Obsidian|Paint|Photos|Postman|PowerShell|Snipping Tool|Spotify|Steam|Terminal|VLC media player|Voice Recorder|Weather|WinRAR|Zoom".Split('|').Select(t => new Found { Id = "f" + t, Title = t, Kind = "App", Icon = "\uE71D" }).ToList(); }
             if (e.welcome) e.focus = "start"; Save(e, file, w, h); return;
         }
         var d = new Dashboard(); var s = new Snap(); var m = new Meter(); m.Processes(); Thread.Sleep(900); m.Totals(s); s.Apps = m.Processes(); T3Data.Read(s); if (Config.HasLimits) s.Limits = Limits.Read(LimitsDir); Sound.Read(s); Device(s); s.Windows = OpenWindows.List();
         if (scene == "off") s.Apps.RemoveAll(a => a.Name.StartsWith("qemu"));
         foreach (AppUse a in s.Apps) { if (a.Name == "qemu-system-x86_64-headless") s.EmulatorBytes = a.Bytes; if (a.Name == "vmmemWSL") { s.Linux = true; s.LinuxBytes = a.Bytes; } }
-        try { if (scene != "off") { d.phone = Adb.Screen(); s.Emulator = Emu.Ready; s.EmulatorApp = Adb.AppName(Adb.Shell("dumpsys window displays | grep -m1 mCurrentFocus")); } } catch (Exception) { s.Emulator = Emu.Starting; }
-        var rnd = new Random(4); double v = s.Cpu; for (int i = 0; i < 90; i++) { v = Math.Max(3, Math.Min(96, v + rnd.Next(-9, 10))); Push(d.cpu, v); Push(d.ram, 68 + i * 0.04); Push(d.disk, rnd.Next(10) > 7 ? rnd.Next(5, 45) : 2); }
+        try { if (scene != "off") { d.phone = Adb.Picture(new Size(329, 723), true); s.Emulator = Emu.Ready; s.EmulatorApp = Adb.AppName(Adb.Shell("dumpsys window displays | grep -m1 mCurrentFocus")); } } catch (Exception) { s.Emulator = Emu.Starting; }
+        if (s.Linux && Config.HasLinux && Config.CiUser != "") try { Linux.Read(s); } catch (Exception e) { Note.Write("picture: " + e.Message); }
+        for (int i = 0; i < 90; i++) { m.Totals(s); d.cpu.Add(s.Cpu); d.ram.Add(100.0 * s.RamUsed / Math.Max(1, s.RamTotal)); d.disk.Add(s.DiskBusy); Thread.Sleep(150); }
         if (scene == "off") { s.EmulatorBytes = 0; s.Emulator = Emu.Off; s.Chats.Clear(); s.Helpers = 0; s.Windows.Clear(); }
         if (scene == "full")
         {
             for (int i = 0; i < 9; i++) s.Chats.Add(new Chat { Title = "A chat with a really long title that goes on and on, number " + i + ", about the settings screen redesign", Project = "project-" + i, State = i % 4 == 0 ? "queued" : "running", Since = DateTime.UtcNow.AddMinutes(-i * 47), NeedsYou = i == 5 });
             for (int i = 0; i < 12; i++) s.Windows.Add(new Win { Title = "Document " + i + " with a long window title - Visual Studio Code - Administrator", Handle = (IntPtr)(i + 1) });
             for (int i = 0; i < 7; i++) s.Jobs.Add(new Job { Name = "Integration tests on every device (" + i + ", release)", Repo = "project-" + i, Step = "Run a step with a long name that does not fit", Since = DateTime.UtcNow.AddMinutes(-i * 33) });
-            s.Remote = true; s.EmulatorApp = "com.example.averylongpackagename.development.debug"; d.Say("Windows kept its desktop open. It is still running behind this screen.", true);
+            s.Remote = true; s.EmulatorApp = "com.example.averylongpackagename.development.debug"; d.Say("The Windows desktop is still running behind this screen.", true);
         }
-        d.snap = s; if (scene == "ask") d.GamingOn(); if (scene == "hover") { d.hover = "aFiles"; d.focus = "game"; }
+        d.snap = s; if (scene == "ask") d.GamingOn(); if (scene == "hover") { d.hover = "aFiles"; d.focus = "game"; } if (scene == "find") { d.ReadMenu(); Thread.Sleep(1500); d.find = "ed"; } if (scene == "apps") { d.ReadMenu(); for (int i = 0; i < 100 && menu.Count == 0; i++) Thread.Sleep(100); d.drawer = true; foreach (Found f in menu.Take(44)) try { if (f.From != "") LoadPicture(f.From); } catch (Exception) { } }
         Save(d, file, w, h);
     }
     static void Save(Dashboard d, string file, int w, int h)
@@ -1205,13 +882,38 @@ printf '%s\n' ""$all"" | grep -qE '/Runner\.Listener( |$)' || n=$(ps -u USER -o 
 printf 'other\t%s\n' ""$n""
 ";
 
-    // Only asked while Linux already runs, so this never starts it.
+    // Starting wsl.exe for every question costs five processes each time, so one shell stays open and answers all of them.
+    // It ends when this program ends, however that happens, because then its input closes.
+    static Process shell; static DateTime rest; // after a question without an answer: none before this
+    // Only asked while Linux already runs, so this never starts it. One caller at a time.
     public static void Read(Snap x)
     {
+        if (DateTime.UtcNow < rest && rest - DateTime.UtcNow < TimeSpan.FromMinutes(2)) return;
         // In base64, because quotes do not survive the way through wsl.exe.
-        string code = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(Script.Replace("\r", "").Replace("USER", Config.CiUser)));
-        var i = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "wsl.exe"), "-d " + Config.Distro + " -u root -- sh -c \"echo " + code + " | base64 -d | sh\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardInput = true, StandardOutputEncoding = System.Text.Encoding.UTF8 };
-        using (var p = Process.Start(i)) { p.StandardInput.Close(); var t = p.StandardOutput.ReadToEndAsync(); if (!p.WaitForExit(8000)) { p.Kill(); return; } Parse(t.Result, x); }
+        string code = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(Script.Replace("\r", "").Replace("USER", Config.CiUser))), mark = "end-" + Guid.NewGuid().ToString("N"); var text = new System.Text.StringBuilder(); var since = Stopwatch.StartNew();
+        try
+        {
+            if (shell == null || shell.HasExited) Open();
+            shell.StandardInput.Write("echo " + code + " | base64 -d | sh 2>/dev/null; echo; echo " + mark + "\n"); shell.StandardInput.Flush();
+            while (true)
+            {
+                var line = shell.StandardOutput.ReadLineAsync(); int left = 8000 - (int)since.ElapsedMilliseconds;
+                if (left <= 0 || !line.Wait(left) || line.Result == null || text.Length > 1000000) { rest = DateTime.UtcNow.AddMinutes(1); Close(); return; } // too slow, ended or gone wild: a new shell in a minute, so that a Linux that hangs does not collect them
+                if (line.Result == mark) break; text.Append(line.Result).Append('\n');
+            }
+        }
+        catch (Exception) { Close(); throw; }
+        Parse(text.ToString(), x);
+    }
+    static void Open()
+    {
+        Close(); shell = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "wsl.exe"), "-d " + Config.Distro + " -u root -- sh") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardInput = true, StandardOutputEncoding = System.Text.Encoding.UTF8 });
+        shell.StandardInput.Write("\n"); // on some PCs .NET writes a byte order mark first, which would spoil the first command
+    }
+    public static void Close()
+    {
+        Process p = shell; shell = null; if (p == null) return;
+        try { p.StandardInput.Close(); if (!p.WaitForExit(500)) p.Kill(); } catch (Exception) { } p.Dispose();
     }
 
     public static void Parse(string text, Snap x)
@@ -1223,7 +925,7 @@ printf 'other\t%s\n' ""$n""
             if (v.Length < 2 || !int.TryParse(v[1], out n)) continue;
             if (v[0] == "other") other = n;
             // Right after its start a runner has not written the names yet.
-            if (v[0] == "job" && v.Length == 5) jobs.Add(new Job { Since = DateTime.UtcNow.AddSeconds(-n), Repo = v[2].Substring(v[2].LastIndexOf('/') + 1), Name = v[3] == "" ? "Starting" : Plain(v[3]), Step = v[4] });
+            if (v[0] == "job" && v.Length == 5) jobs.Add(new Job { Since = DateTime.UtcNow.AddSeconds(-n), Repo = Words.Clean(v[2].Substring(v[2].LastIndexOf('/') + 1)), Name = v[3] == "" ? "Starting" : Words.Clean(Plain(v[3])), Step = Words.Clean(v[4]) });
         }
         if (other < 0) return; // cut off
         x.Jobs = jobs.OrderBy(j => j.Since).ToList(); x.CiJobs = Math.Max(other, jobs.Count); x.JobsAt = DateTime.UtcNow;

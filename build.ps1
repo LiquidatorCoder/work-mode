@@ -6,7 +6,7 @@ $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if (-not (Test-Path $csc)) { throw 'Work mode needs 64-bit Windows 10 or 11 with .NET Framework 4.' }
 if (-not $Out) { $Out = "$PSScriptRoot\build" }; $null = New-Item -ItemType Directory -Force $out
 [IO.File]::WriteAllText("$out\Version.cs", "using System.Reflection; [assembly: AssemblyTitle(`"Work mode`")] [assembly: AssemblyProduct(`"Work mode`")] [assembly: AssemblyVersion(`"$Version.0`")] [assembly: AssemblyInformationalVersion(`"$Version`")]")
-& $csc /nologo /optimize+ /warnaserror+ /platform:x64 /target:winexe /r:System.Management.dll /r:Microsoft.CSharp.dll /r:System.Core.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "/win32icon:$PSScriptRoot\src\WorkMode.ico" "/out:$out\WorkMode.exe" "$PSScriptRoot\src\*.cs" "$out\Version.cs"
+& $csc /nologo /optimize+ /warnaserror+ /platform:x64 /highentropyva+ /target:winexe /r:System.Management.dll /r:Microsoft.CSharp.dll /r:System.Core.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll "/win32icon:$PSScriptRoot\src\WorkMode.ico" "/out:$out\WorkMode.exe" "$PSScriptRoot\src\*.cs" "$out\Version.cs"
 if ($LASTEXITCODE) { throw 'Compile failed' }
 # The engine of Gaming mode runs with admin rights. Its version is a hash of what it is made of, so an update only asks for those rights when it changed.
 $text = foreach ($f in 'src\Core.cs', 'src\Power.cs', 'engine\Engine.cs', 'engine\Saver.cs', 'gaming-mode.ps1', 'failsafe.ps1') { [IO.File]::ReadAllText("$PSScriptRoot\$f").Replace("`r", '') }
