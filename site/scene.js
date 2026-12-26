@@ -51,11 +51,11 @@ const picture = (name, done) => pictures[name] ? done?.() : (pictures[name] = lo
 picture('dark', () => { document.body.classList.add('ready'); });
 // Shows picture a, or b up to k of the width. What is outside of the focus gets darker.
 const face = new THREE.ShaderMaterial({
-  uniforms: { a: { value: pictures.dark }, b: { value: pictures.dark }, k: { value: 0 }, dim: { value: 0 }, foc: { value: new THREE.Vector4(0, 0, 1, 1) } },
+  uniforms: { a: { value: pictures.dark }, b: { value: pictures.dark }, k: { value: 0 }, dim: { value: 0 }, head: { value: 0 }, foc: { value: new THREE.Vector4(0, 0, 1, 1) } },
   vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: `uniform sampler2D a,b;uniform float k,dim;uniform vec4 foc;varying vec2 u;
+  fragmentShader: `uniform sampler2D a,b;uniform float k,dim,head;uniform vec4 foc;varying vec2 u;
   void main(){vec3 c=(k>0.&&u.x<k)?texture2D(b,u).rgb:texture2D(a,u).rgb;
-  float o=max(max(foc.x-u.x,u.x-foc.z),max(foc.y-(1.-u.y),(1.-u.y)-foc.w));c=mix(c,c*.3,dim*smoothstep(0.,.012,o));
+  float o=max(max(foc.x-u.x,u.x-foc.z),max(foc.y-(1.-u.y),(1.-u.y)-foc.w));if(head>.5&&u.x<.6&&u.y>.82&&u.y<.905)o=0.;c=mix(c,c*.3,dim*smoothstep(0.,.012,o));
   gl_FragColor=vec4(c,1.);
   #include <colorspace_fragment>
   }`
@@ -122,14 +122,15 @@ const glow = new THREE.PointLight('#9fb8ff', 0, 6, 1.6); glow.position.set(0, 1.
 
 /* where the camera goes. at: a place on the screen in pixels of a 1920 by 1080 picture */
 const at = (x, y) => V((x / 1920 - .5) * SW, CY + (.5 - y / 1080) * SH, -.55);
-// p: looks at, d: distance, x and y: from the side and from above, s: moved in the window, e: evening, f: part of the screen that stays bright
+// p: looks at, d: distance, x and y: from the side and from above, s: moved in the window, e: evening, f: part of the screen that stays bright (head: the headline too), show: another picture on the monitor
 const stops = [
   { p: V(0, 1.06, 0), d: 9.7, x: 0, y: .7, s: 0, e: 0 },
-  { p: at(740, 285), d: 5.2, x: .6, y: .12, s: .165, e: 0, f: [20, 160, 1460, 420] },
-  { p: at(440, 650), d: 3.5, x: -.6, y: .1, s: -.16, e: 0, f: [20, 428, 850, 905] },
-  { p: at(1148, 650), d: 3.1, x: .55, y: .1, s: .17, e: 0, f: [846, 428, 1460, 880] },
-  { p: at(1680, 476), d: 3.6, x: .5, y: .1, s: .17, e: 0, f: [1464, 30, 1900, 940] },
-  { p: at(1560, 1000), d: 2.9, x: 1.1, y: .5, s: .16, e: 1, f: [1480, 940, 1900, 1070] },
+  { p: at(560, 545), d: 4.35, x: -.6, y: .1, s: -.15, e: 0, head: 1, f: [44, 416, 1012, 972] },
+  { p: at(769, 330), d: 5.1, x: .6, y: .12, s: .165, e: 0, f: [44, 192, 1494, 418] },
+  { p: at(1252, 670), d: 3.2, x: .55, y: .1, s: .17, e: 0, f: [1010, 416, 1494, 972] },
+  { p: at(960, 420), d: 4.3, x: -.5, y: .1, s: -.15, e: 0, f: [578, 22, 1344, 618], show: 'find' },
+  { p: at(1692, 520), d: 3.7, x: .5, y: .1, s: .17, e: 0, f: [1500, 100, 1890, 968] },
+  { p: at(1668, 985), d: 2.7, x: 1.1, y: .5, s: .16, e: 1, f: [1460, 976, 1884, 1062] },
   { p: V(0, 1.35, 0), d: 10.4, x: 1.4, y: .8, s: -.165, e: 0 }
 ];
 // A phone shows all of the bright part, above the card, from the front.
@@ -150,12 +151,12 @@ function chapter() {
 }
 
 /* themes: the monitor and the wall change together */
-let theme = 'dark', wiping = false; const paint = new THREE.Color(themes.dark[2]), pick = $('pick');
+let theme = 'dark', shown = 'dark', wiping = false; const paint = new THREE.Color(themes.dark[2]), pick = $('pick');
 pick.innerHTML = Object.entries(themes).map(([n, [b, a]]) => `<button data-n="${n}" aria-pressed="${n == 'dark'}" style="--b:${b};--a:${a}"><i></i>${n[0].toUpperCase() + n.slice(1)}</button>`).join('');
 pick.onclick = e => {
   const n = e.target.closest('button')?.dataset.n; if (!n || n == theme) return;
   theme = n; for (const b of pick.children) b.setAttribute('aria-pressed', b.dataset.n == n);
-  picture(n, () => { if (theme != n) return; const u = face.uniforms; if (wiping) u.a.value = u.b.value; u.b.value = pictures[n]; u.k.value = .001; wiping = true; paint.set(themes[n][2]); });
+  picture(n);
 };
 
 /* the lamp, with its button or by clicking the lamp itself */
@@ -179,14 +180,16 @@ function frame(now) {
   cards.forEach((c, k) => { const o = clamp(2.2 - Math.abs(ch - k - 1) * 6); c.style.opacity = o; c.style.visibility = o < .02 ? 'hidden' : 'visible'; });
   { const up = Math.max(0, innerHeight - end), c = cards.at(-1); c.style.transform = up ? `translateY(${-up}px)` : ''; } // the last card leaves with the room
 
-  const u = face.uniforms, s = stops[at].f; u.dim.value = s ? clamp(1.6 - Math.abs(ch - at) * 4) : 0; if (s) u.foc.value.set(s[0] / 1920, s[1] / 1080, s[2] / 1920, s[3] / 1080);
+  const u = face.uniforms, s = stops[at].f; u.dim.value = s ? clamp(1.6 - Math.abs(ch - at) * 4) : 0; if (s) u.head.value = stops[at].head ?? 0, u.foc.value.set(s[0] / 1920, s[1] / 1080, s[2] / 1920, s[3] / 1080);
+  const next = stops[at].show ?? theme; // the new picture moves over the old one
+  if (next != shown && !wiping) { picture(next); if (pictures[next]?.done) { shown = next; u.b.value = pictures[next]; u.k.value = .001; wiping = true; if (next == theme) paint.set(themes[next][2]); } }
   if (wiping) { u.k.value = reduced ? 1 : Math.min(1, u.k.value + dt * 1.7); if (u.k.value >= 1) { u.a.value = u.b.value; u.k.value = 0; wiping = false; } }
   wall.material.color.lerp(paint, reduced ? 1 : 1 - Math.exp(-4 * dt));
 
   px = damp(px, reduced ? 0 : pointer.x, 3, dt); py = damp(py, reduced ? 0 : pointer.y, 3, dt);
   const asp = W / H, low = H < 760 && ch < 1 ? mix(1.06, 1, ch) : 1, fit = Math.max(1, 1.5 / asp) * low;
   look.lerpVectors(a.p, b.p, f); if (small) look.x = mix(...[a, b].map(q => q.f ? ((q.f[0] + q.f[2]) / 3840 - .5) * SW : q.p.x), f);
-  const d = (small ? mix(onPhone(a, asp), onPhone(b, asp), f) : n('d') * fit) + Math.sin(f * Math.PI) * (i && i < 5 ? .7 : 0) * fit, calm = d / 9;
+  const d = (small ? mix(onPhone(a, asp), onPhone(b, asp), f) : n('d') * fit) + Math.sin(f * Math.PI) * (i && i < 6 ? .7 : 0) * fit, calm = d / 9;
   cam.position.set(look.x + n('x') * (small ? .12 : 1) + px * .5 * calm, look.y + n('y') + (small ? 1.6 * clamp(1 - ch) : 0) + py * .25 * calm, look.z + d); cam.lookAt(look);
   cam.setViewOffset(W, H, small ? 0 : -n('s') * W, (small ? mix(-.22, .16, clamp(ch)) : (H < 760 ? -.235 : -.215) * clamp(1 - ch) - 26 / H * clamp(ch)) * H, W, H);
 
