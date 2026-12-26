@@ -14,7 +14,7 @@ using System.Text.RegularExpressions;
 class AppUse { public string Name; public double Cpu; public long Bytes; public int Count; }
 class Chat { public string Title, Project, State; public DateTime Since; public bool NeedsYou; }
 // One AI account. Extra: another weekly limit of the same account, such as one model's own.
-class Limit { public string Name, Extra = ""; public double Used, ExtraUsed; public DateTime Resets, Checked; public bool Monthly; }
+class Limit { public string Name, Driver = "", Extra = ""; public double Used, ExtraUsed; public DateTime Resets, Checked; public bool Monthly; }
 class Win { public IntPtr Handle; public string Title; public System.Drawing.Bitmap Icon; }
 enum Emu { Off, Starting, Ready, Stuck }
 
@@ -231,7 +231,7 @@ static class Limits
         var l = all.Where(w => Str(w, "kind") == "weekly" && Get(w, "usedPercent") != null).ToList(); bool monthly = l.Count == 0;
         if (monthly) l = all.Where(w => Str(w, "kind") == "monthly" && Get(w, "usedPercent") != null).ToList(); if (l.Count == 0) return null;
         object main = l.FirstOrDefault(w => Str(w, "label") == (monthly ? "Monthly" : "Weekly")) ?? l[0], more = l.Where(w => w != main).OrderByDescending(Used).FirstOrDefault();
-        string name = Str(o, "displayName"); var r = new Limit { Name = name != "" ? name : Str(o, "driver"), Used = Used(main), Resets = Time(main, "resetsAt"), Checked = Time(u, "checkedAt"), Monthly = monthly };
+        string name = Str(o, "displayName"); var r = new Limit { Name = name != "" ? name : Str(o, "driver"), Driver = Str(o, "driver"), Used = Used(main), Resets = Time(main, "resetsAt"), Checked = Time(u, "checkedAt"), Monthly = monthly };
         if (more != null && Used(more) > 0) { r.Extra = Regex.Replace(Str(more, "label"), " (weekly|monthly)$", ""); r.ExtraUsed = Used(more); }
         return r;
     }

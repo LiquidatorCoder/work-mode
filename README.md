@@ -241,4 +241,4 @@ To release, push a tag such as `v1.0.0`. GitHub Actions then tests, builds and p
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The provider logos come from [Lobe Icons](https://github.com/lobehub/lobe-icons), see [THIRD-PARTY.txt](THIRD-PARTY.txt).

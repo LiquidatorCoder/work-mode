@@ -864,23 +864,35 @@ class Dashboard : Form
     }
     // Another weekly limit of the same account, only when it is running out.
     static string LimitExtra(Limit l) { return l.Extra == "" || Over(l) || l.ExtraUsed < 75 ? "" : l.Extra + " " + Percent(l.ExtraUsed); }
-    // Between the date and the network: side by side, in two rows when there are many.
+    // Between the date and the network: a ring for each account, with the logo of its provider inside.
     void LimitsPart(float x, float w)
     {
-        const float gap = 28, least = 146; int fit = (int)((w + gap) / (least + gap)), n = Math.Min(snap.Limits.Count, Math.Min(6, fit * 2)); if (n <= 0) return;
-        bool two = n > fit; int cols = two ? (n + 1) / 2 : n; float cw = Math.Min(220, (w - (cols - 1) * gap) / cols), y = two ? 50 : 78; int i = 0;
-        T("Weekly usage", F(BodyBold, 16), Dim, x, two ? 24 : 50);
-        foreach (Limit l in LimitOrder(n)) { LimitCell(l, x + i % cols * (cw + gap), y + i / cols * 60, cw); i++; }
+        Font head = F(BodyBold, 20); float tw = Width_("Weekly", head) + 28, right = x + w; int n = Math.Min(snap.Limits.Count, Math.Min(6, (int)((w - tw) / 72))); if (n <= 0) return;
+        T("Weekly", head, Dim, x, 72); T("usage", F(Body, 20), Dim, x, 100); x += tw; float cell = Math.Min(116, (right - x) / n);
+        foreach (Limit l in LimitOrder(n)) { LimitRing(l, x, cell); x += cell; }
     }
-    void LimitCell(Limit l, float x, float y, float w)
+    void LimitRing(Limit l, float x, float w)
     {
-        bool over = Over(l), low = l.Used >= 75 && !over; string t = over ? "Reset" : Percent(l.Used), when = LimitReset(l), extra = LimitExtra(l); Font big = F(BodyBold, 18), small = F(Body, 15);
-        T(l.Name, F(Body, 16), l.Used >= 100 && !over ? Dim : Ink, x, y, w);
-        Fill(Line, x, y + 24, w, 5, 2.5f); if (!over && l.Used > 0) Fill(LimitColor(l.Used, Accent), x, y + 24, Math.Max(5, w * (float)l.Used / 100), 5, 2.5f);
-        float nw = Width_(t, big); T(t, big, over ? Ink : LimitColor(l.Used, Ink), x, y + 32);
-        if (extra != "" && nw + Width_(extra, small) + Width_(when, small) + 20 > w) when = when.Split(' ')[0]; // only the day
-        TR(when, small, low ? Ink : Dim, x + w, y + 35); if (extra != "") T(extra, small, LimitColor(l.ExtraUsed, Dim), x + nw + 10, y + 35, w - nw - 20 - Width_(when, small));
+        const float y = 30, d = 56, thick = 5; bool over = Over(l), full = l.Used >= 100 && !over; float mid = x + w / 2, rx = mid - d / 2; Color ink = full ? Dim : Ink;
+        if (!Skip(rx, y, d, d))
+        {
+            var r = new RectangleF((rx + thick / 2) * k, (y + thick / 2) * k, (d - thick) * k, (d - thick) * k); using (var p = new Pen(Line, thick * k)) g.DrawEllipse(p, r);
+            if (!over && l.Used > 0) using (var p = new Pen(LimitColor(l.Used, Accent), thick * k) { StartCap = full ? LineCap.Flat : LineCap.Round, EndCap = full ? LineCap.Flat : LineCap.Round }) g.DrawArc(p, r, -90, Math.Max(1, 3.6f * (float)l.Used));
+            GraphicsPath logo = Logo.Of(l.Driver); const float size = 24;
+            if (logo != null) using (var q = (GraphicsPath)logo.Clone()) using (var m = new Matrix(size / Logo.Size * k, 0, 0, size / Logo.Size * k, (mid - size / 2) * k, (y + (d - size) / 2) * k)) using (var b = new SolidBrush(ink)) { q.Transform(m); g.FillPath(b, q); }
+            else Middle(l.Name.Substring(0, Math.Min(1, l.Name.Length)), F(BodyBold, 20), ink, mid, y + 14, d);
+        }
+        string extra = LimitExtra(l); Font small = F(Body, 14);
+        Middle(LimitShort(l), F(Body, 15), ink, mid, y + 60, w - 8); Middle(over ? "Reset" : Percent(l.Used), F(BodyBold, 18), over ? Ink : LimitColor(l.Used, Ink), mid, y + 79, w);
+        Middle(LimitReset(l), small, l.Used >= 75 && !over ? Ink : Dim, mid, y + 104, w); if (extra != "") Middle(extra, small, LimitColor(l.ExtraUsed, Dim), mid, y + 122, w - 4);
     }
+    // The logo tells the provider, so two accounts of the same one only need what sets them apart: "Claude (Work)" becomes "Work".
+    string LimitShort(Limit l)
+    {
+        int a = l.Name.IndexOf('('), b = l.Name.LastIndexOf(')'); if (a < 1 || b < a + 2) return l.Name;
+        return snap.Limits.Count(o => o.Driver == l.Driver) > 1 ? l.Name.Substring(a + 1, b - a - 1) : l.Name.Substring(0, a).Trim();
+    }
+    void Middle(string t, Font f, Color c, float mid, float y, float w) { float tw = Math.Min(w, Width_(t, f) + 1); T(t, f, c, mid - tw / 2, y, tw); }
 
     void WindowsPart(float x, float y, float w, float h, float row)
     {
@@ -1115,9 +1127,9 @@ class Dashboard : Form
         s.Linux = Config.HasLinux; s.LinuxBytes = 750L << 20;
         if (all || scene == "demo-ci") foreach (string t in new[] { "Checks|shop-app|Run unit tests|7", "Build (android, release)|shop-app|Run ./gradlew assembleRelease --stacktrace|4", "review|shop-api|Run actions/checkout@v4|0" }) { string[] v = t.Split('|'); s.Jobs.Add(new Job { Name = v[0], Repo = v[1], Step = v[2], Since = DateTime.UtcNow.AddMinutes(-int.Parse(v[3])) }); }
         if (scene == "demo-ci") { Config.CiUser = "runner"; Config.FoundChats = false; }
-        if (Config.HasLimits) foreach (string t in new[] { "Antigravity|64|2|", "Claude (Personal)|38|75|", "Claude (Work)|81|28|Fable", "Codex|12|140|", "Grok|7|100|" })
+        if (Config.HasLimits) foreach (string t in new[] { "Antigravity|64|2||antigravity", "Claude (Personal)|38|75||claudeAgent", "Claude (Work)|81|28|Fable|claudeAgent", "Codex|12|140||codex", "Grok|7|100||grok" })
         {
-            string[] v = t.Split('|'); s.Limits.Add(new Limit { Name = v[0], Used = int.Parse(v[1]), Resets = DateTime.UtcNow.AddHours(int.Parse(v[2])), Checked = DateTime.UtcNow, Extra = v[3], ExtraUsed = v[3] == "" ? 0 : 22 });
+            string[] v = t.Split('|'); s.Limits.Add(new Limit { Name = v[0], Driver = v[4], Used = int.Parse(v[1]), Resets = DateTime.UtcNow.AddHours(int.Parse(v[2])), Checked = DateTime.UtcNow, Extra = v[3], ExtraUsed = v[3] == "" ? 0 : 22 });
         }
         if (!Config.HasChats) return;
         s.T3Up = s.ChatsKnown = s.Tunnel = true;
