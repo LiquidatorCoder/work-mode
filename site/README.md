@@ -10,4 +10,21 @@ python -m http.server 4173 --directory site
 - `scene.js`: the 3D room. `stops` holds one camera position for each section of the tour.
 - `page.js`: the parts that don't need WebGL
 - `img/`: the real app, with sample data
+- `img/room/`: the models, pictures and light of the room. Do not edit them, `make/` writes them.
 - `vendor/`: the used part of three.js 0.187.0 (MIT) and the font Schibsted Grotesk (OFL)
+
+## Changing the room
+
+The room is built and lit in Blender 3.6 by the scripts in `make/`. There is one for wide screens and one for phones. A graphics card needs about five minutes for each.
+
+```powershell
+pip install numpy pillow fonttools brotli
+python make/textures.py <folder with diff.jpg and nor_gl.jpg>     # draws the pictures
+blender -b -P make/room.py -- <temp>/wide wide                    # builds the models and calculates the light
+python make/light.py <temp>/wide wide                             # mixes the light into a day and an evening
+npx @gltf-transform/cli@4 meshopt <temp>/wide/room.glb img/room/wide.glb --quantize-texcoord 14 --quantize-position 15
+```
+
+Then the same three commands with `phone` instead of `wide`. For a quick look at the models, add `look` to the Blender command. Always write the model and its light from the same run: their maps change each time.
+
+The oak is [Oak Veneer 01](https://polyhaven.com/a/oak_veneer_01) from Poly Haven (CC0).
