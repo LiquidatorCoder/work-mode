@@ -886,7 +886,7 @@ class Dashboard : Form
         {
             var r = new RectangleF((rx + thick / 2) * k, (y + thick / 2) * k, (d - thick) * k, (d - thick) * k); using (var p = new Pen(Line, thick * k)) g.DrawEllipse(p, r);
             if (!over && l.Used > 0) using (var p = new Pen(LimitColor(l.Used, Accent), thick * k) { StartCap = full ? LineCap.Flat : LineCap.Round, EndCap = full ? LineCap.Flat : LineCap.Round }) g.DrawArc(p, r, -90, Math.Max(1, 3.6f * (float)l.Used));
-            GraphicsPath logo = Logo.Of(l.Driver == "cursor" && l.Name.IndexOf("grok", StringComparison.OrdinalIgnoreCase) >= 0 ? "grok" : l.Driver); const float size = 28;
+            GraphicsPath logo = Logo.Of(l.Driver == "cursor" && l.Name.IndexOf("grok", StringComparison.OrdinalIgnoreCase) >= 0 ? "grok" : l.Driver); const float size = 24;
             if (!over && ticks / 2 % 2 == 1) Middle(Percent(l.Used), F(BodyBold, 19), old ? Dim : LimitColor(l.Used, Ink), mid, y + d / 2 - 13, d);
             else if (logo != null) using (var q = (GraphicsPath)logo.Clone()) using (var m = new Matrix(size / Logo.Size * k, 0, 0, size / Logo.Size * k, (mid - size / 2) * k, (y + (d - size) / 2) * k)) using (var b = new SolidBrush(ink)) { q.Transform(m); g.FillPath(b, q); }
             else Middle(l.Name.Substring(0, Math.Min(1, l.Name.Length)), F(BodyBold, 22), ink, mid, y + d / 2 - 15, d);
