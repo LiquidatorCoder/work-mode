@@ -76,13 +76,13 @@ static class Saving
 // The power mode in Windows Settings. Windows keeps one for battery and one for plugged in, and only the one in use can be set.
 static class PowerMode
 {
-    static readonly Guid Saver = new Guid("961cc777-2547-4f9d-8174-7d86181b8a7a"), Balanced = Guid.Empty, Best = new Guid("ded574b5-45a0-4f42-8737-46345c09c238");
+    static readonly Guid Saver = new Guid("961cc777-2547-4f9d-8174-7d86181b8a7a"), Best = new Guid("ded574b5-45a0-4f42-8737-46345c09c238");
     [DllImport("powrprof.dll")] static extern int PowerSetActiveOverlayScheme(Guid g);
     [DllImport("powrprof.dll")] static extern int PowerGetActualOverlayScheme(out Guid g);
     static string last;
     static string Memory { get { return Path.Combine(Note.Dir, "power-mode.txt"); } } // "ac=..." and "dc=...": the user's own choices
 
-    public static Guid Wanted(string mode, bool plugged) { return mode == PowerState.Game ? Best : plugged ? Balanced : Saver; }
+    public static Guid Wanted(string mode, bool plugged) { return mode == PowerState.Game || plugged ? Best : Saver; }
 
     // Sets it once after each change, so another choice by the user is kept until the next one.
     public static void Follow(string mode, bool plugged)

@@ -90,18 +90,18 @@ If PowerShell says that the file does not exist, run the [install command](#inst
 - **Something did not start again?** Choose **Repair: start all work tools** in the same menu.
 - **Remove it:** run the same command with `-Remove` at the end.
 
-Run the command again after you change a setting for T3 Code, Linux, the emulator, `work_power`, `gaming_power` or `defender_skip`. If an update changed Gaming mode, the menu shows **Update Gaming mode**.
+Run the command again after you change a setting for T3 Code, Linux, the emulator, `work_power`, `battery_power`, `gaming_power` or `defender_skip`. If an update changed Gaming mode, the menu shows **Update Gaming mode**.
 
 ### Saving battery
 
-With Gaming mode set up, Work mode uses less power while you work. **Turn on Gaming mode** undoes all of it before you play.
+With Gaming mode set up, Work mode uses less power while you work. The processor is only slowed down on battery: plugged in, it runs at full power. **Turn on Gaming mode** undoes all of it before you play.
 
 | | Work mode | Gaming mode |
 |---|---|---|
 | **NVIDIA graphics card** (ASUS laptops) | Off | On |
-| **Windows power mode** | Best power efficiency on battery, Balanced when plugged in | Best performance |
+| **Windows power mode** | Best power efficiency on battery, Best performance when plugged in | Best performance |
 | **Power plan** | Its own copy of your plan. On battery: no turbo speeds, and Windows' battery saver is on, which also dims the screen a little | Balanced |
-| **ASUS power mode** | Silent | Performance |
+| **ASUS power mode** | Silent on battery, Turbo when plugged in (the fans are louder) | Performance |
 | **Built-in screen** | About 60 Hz on battery | Your own rate |
 | **Armoury Crate, Aura lighting, Xbox and Gaming Services** | Stopped | Started again |
 | **Steam, Epic, EA, Ubisoft, Battle.net and GOG launchers** | Closed | Those that were open start again |
@@ -194,7 +194,8 @@ For [Gaming mode](#gaming-mode):
 | `linux_services` | Services that must run in Linux before it counts as started, such as `ssh` | not checked |
 | `auto_off_minutes` | Minutes after the last game until Work mode comes back | `30` |
 | `game_folders` | More folders with games, separated by `;` | Steam and Epic |
-| `work_power` | ASUS power mode in Work mode: `silent`, `performance` or `turbo` | `silent` |
+| `work_power` | ASUS power mode in Work mode when plugged in: `silent`, `performance` or `turbo` | `turbo` |
+| `battery_power` | ASUS power mode in Work mode on battery | `silent` |
 | `gaming_power` | ASUS power mode in Gaming mode | `performance` |
 | `defender_skip` | Folders that Windows Defender [skips in Work mode and Gaming mode](#less-work-for-windows-defender), separated by `;`. `auto` is your code, `off` is nothing | `auto` |
 

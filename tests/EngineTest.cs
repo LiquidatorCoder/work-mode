@@ -131,9 +131,9 @@ static class EngineTest
         Check("graphics card: stays when in doubt", Gpu.Blocker(0, 1, null, false) != "" && Gpu.Blocker(0, 1, new List<string>(), false) != "" && Gpu.Blocker(0, 1, new List<string> { "" }, false) != "" && Gpu.Blocker(-1, -1, amd, false) != "");
         Check("graphics card: stays for the emulator", Gpu.Blocker(0, 1, amd, true) != "");
 
-        string plan = "mine", dir = EngineConfig.DataDir, block = ""; bool made = false, back = true, refuse = false; var on = new HashSet<string> { "ArmouryCrateService", "GamingServices", "NVDisplay.ContainerLocalSystem", "Other" };
+        string plan = "mine", dir = EngineConfig.DataDir, block = ""; bool made = false, back = true, refuse = false, plugged = false; var on = new HashSet<string> { "ArmouryCrateService", "GamingServices", "NVDisplay.ContainerLocalSystem", "Other" };
         var fw = new Dictionary<uint, int> { { Asus.GpuOff, 0 }, { Asus.PowerMode, 1 } }; int nvidiaBeforeCard = 0;
-        Hw.Plan = () => plan; Hw.UsePlan = id => { if (id == Hw.WorkPlan && !made) return false; plan = id; return true; }; Hw.MakePlan = from => made = true; Hw.DeletePlan = () => made = false;
+        Hw.Plugged = () => plugged; Hw.Plan = () => plan; Hw.UsePlan = id => { if (id == Hw.WorkPlan && !made) return false; plan = id; return true; }; Hw.MakePlan = from => made = true; Hw.DeletePlan = () => made = false;
         Hw.Get = id => fw[id]; Hw.Set = (id, v) => { if (id == Asus.GpuOff && v == 1 && refuse) return false; fw[id] = v; return true; }; Hw.GpuReady = () => back && fw[Asus.GpuOff] == 0; Hw.GpuBlocker = () => block;
         Hw.Runs = on.Contains; Hw.StartsByItself = n => n != "Other"; Hw.Stop = n => on.Remove(n); Hw.Start = n => { if (n.StartsWith("NV") && fw[Asus.GpuOff] == 1) nvidiaBeforeCard++; on.Add(n); };
         Ops.MutexName = @"Local\WMTestEngine"; Saver.GpuTimeoutSec = 1;
@@ -143,6 +143,9 @@ static class EngineTest
         Saver.Save(); PowerState p = PowerState.Load(dir);
         Check("saving power", plan == Hw.WorkPlan && on.SetEquals(new[] { "Other" }) && fw[Asus.GpuOff] == 1 && fw[Asus.PowerMode] == 2 && p.Mode == PowerState.Work && p.Services.Count == 3 && p.Plan == "mine" && p.Asus == 1 && p.Note == "" && p.SameBoot);
         Saver.Save(); p = PowerState.Load(dir); Check("saving twice keeps what was before", p.Plan == "mine" && p.Asus == 1 && p.Services.Count == 3);
+        plugged = true; Saver.Save(); Check("plugged in: the processor gets full power", fw[Asus.PowerMode] == 1 && PowerState.Load(dir).Plugged && fw[Asus.GpuOff] == 1);
+        plugged = false; Saver.Save(); Check("on battery: slower again", fw[Asus.PowerMode] == 2 && !PowerState.Load(dir).Plugged && PowerState.Load(dir).Asus == 1);
+        Check("Windows power mode", PowerMode.Wanted(PowerState.Work, true) == PowerMode.Wanted(PowerState.Game, false) && PowerMode.Wanted(PowerState.Work, false) != PowerMode.Wanted(PowerState.Work, true));
         Check("full power for a game", Saver.Restore(true).Count == 0 && plan == Hw.Balanced && on.Count == 4 && fw[Asus.GpuOff] == 0 && fw[Asus.PowerMode] == 0 && PowerState.Load(dir).Mode == PowerState.Game && nvidiaBeforeCard == 0);
         Saver.Save(); Check("and back to saving", fw[Asus.GpuOff] == 1 && plan == Hw.WorkPlan && PowerState.Load(dir).Plan == "mine");
         Check("undo everything", Saver.Full() == 0 && normal());

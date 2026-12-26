@@ -17,7 +17,7 @@ static class EngineConfig
     // Fields are writable only so that the tests can point them at dummy tasks and folders. Empty means: not on this PC.
     public static string WslTask = "", T3Task = "", EmulatorTask = "", T3Root = "", EmulatorRoot = "", Distro = "", LinuxServices = "";
     public static bool StopLinux;
-    public static int WorkPower = 2, GamingPower = 0; // ASUS power modes: 0 performance, 1 turbo, 2 silent
+    public static int WorkPower = 1, BatteryPower = 2, GamingPower = 0; // ASUS power modes: 0 performance, 1 turbo, 2 silent. WorkPower is for plugged in
     public static List<string> DefenderSkip = new List<string>(); // folders that Windows Defender skips in Work mode
     public static string[] ProtectedRoots = Protected(""); // never killed, even when started by something that is being stopped
     public static string DataDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data");
@@ -34,7 +34,7 @@ static class EngineConfig
     {
         string file = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine.ini");
         if (!File.Exists(file)) throw new FileNotFoundException("engine.ini is missing. Run gaming-mode.ps1 again.");
-        var d = Ini.Read(file, new[] { "keep", "t3_task", "t3_folder", "stop_linux", "linux_distro", "linux_task", "linux_services", "emulator_task", "emulator_folder", "work_power", "gaming_power", "defender_skip" });
+        var d = Ini.Read(file, new[] { "keep", "t3_task", "t3_folder", "stop_linux", "linux_distro", "linux_task", "linux_services", "emulator_task", "emulator_folder", "work_power", "battery_power", "gaming_power", "defender_skip" });
         Func<string, string> get = k => { string v; return d.TryGetValue(k, out v) ? v : ""; };
         string keep = get("keep"); // Work mode itself: it must live on to show the icon
         ProtectedRoots = Protected(keep == "" ? "" : keep.TrimEnd('\\') + "\\");
@@ -44,7 +44,7 @@ static class EngineConfig
         StopLinux = get("stop_linux") == "1" && Regex.IsMatch(Distro, @"^[\w.-]+$") && Regex.IsMatch(LinuxServices, @"^[\w@. -]*$");
         WslTask = StopLinux ? get("linux_task") : "";
         Func<string, int, int> power = (k, none) => { int i = Array.IndexOf(new[] { "performance", "turbo", "silent" }, get(k).ToLowerInvariant()); return i < 0 ? none : i; };
-        WorkPower = power("work_power", WorkPower); GamingPower = power("gaming_power", GamingPower);
+        WorkPower = power("work_power", WorkPower); BatteryPower = power("battery_power", BatteryPower); GamingPower = power("gaming_power", GamingPower);
         DefenderSkip = Ini.SkipFolders(get("defender_skip"));
     }
 }
