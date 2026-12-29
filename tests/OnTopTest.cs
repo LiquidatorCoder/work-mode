@@ -6,7 +6,8 @@ static class OnTopTest
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, int c);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
     static int bad; static Form f; static OnTop top;
     static void Check(string name, bool ok) { if (!ok) bad++; Console.WriteLine((ok ? "PASS " : "FAIL ") + name); }
     static void Pump(int ms) { DateTime end = DateTime.UtcNow.AddMilliseconds(ms), look = DateTime.UtcNow.AddSeconds(1); while (DateTime.UtcNow < end) { Application.DoEvents(); if (DateTime.UtcNow > look) { top.Look(); look = look.AddSeconds(1); } Thread.Sleep(10); } }
@@ -14,7 +15,14 @@ static class OnTopTest
     static Process Open(string file, string args) { return Process.Start(new ProcessStartInfo(file, args) { UseShellExecute = true }); }
     static Process Start(string file, string args) { return Process.Start(new ProcessStartInfo(file, args) { UseShellExecute = false }); }
     static Process Cmd(string title) { return Open("conhost.exe", "cmd.exe /k title " + title); }
-    static IntPtr Wait(string title) { for (int i = 0; i < 100; i++) { IntPtr h = FindWindow(null, title); if (h != IntPtr.Zero) return h; Pump(50); } throw new Exception(title + " did not open"); }
+    // With admin rights, as on the build server, Windows puts "Administrator:" before the title of a command window.
+    static IntPtr Find(string title)
+    {
+        var s = new System.Text.StringBuilder(256);
+        for (IntPtr h = IntPtr.Zero; (h = FindWindowEx(IntPtr.Zero, h, null, null)) != IntPtr.Zero; ) if (GetWindowText(h, s, 256) > 0 && s.ToString().EndsWith(title)) return h;
+        return IntPtr.Zero;
+    }
+    static IntPtr Wait(string title) { for (int i = 0; i < 100; i++) { IntPtr h = Find(title); if (h != IntPtr.Zero) return h; Pump(50); } throw new Exception(title + " did not open"); }
     static void Kill(Process p) { try { p.Kill(); } catch (InvalidOperationException) { } p.Dispose(); }
 
     // Another program with one ordinary window, or with a window that hangs.
