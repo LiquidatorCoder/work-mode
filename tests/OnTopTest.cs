@@ -8,8 +8,9 @@ static class OnTopTest
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, int c);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+    static readonly System.Collections.Generic.List<string> trace = new System.Collections.Generic.List<string>();
     static int bad; static Form f; static OnTop top;
-    static void Check(string name, bool ok) { if (!ok) bad++; Console.WriteLine((ok ? "PASS " : "FAIL ") + name); }
+    static void Check(string name, bool ok) { if (!ok) bad++; Console.WriteLine((ok ? "PASS " : "FAIL ") + name); if (!ok) foreach (string t in trace) Console.WriteLine("      " + t); trace.Clear(); }
     static void Pump(int ms) { DateTime end = DateTime.UtcNow.AddMilliseconds(ms), look = DateTime.UtcNow.AddSeconds(1); while (DateTime.UtcNow < end) { Application.DoEvents(); if (DateTime.UtcNow > look) { top.Look(); look = look.AddSeconds(1); } Thread.Sleep(10); } }
     static bool Above(IntPtr a, IntPtr b) { for (IntPtr h = GetWindow(b, 3); h != IntPtr.Zero; h = GetWindow(h, 3)) if (h == a) return true; return false; }
     static Process Open(string file, string args) { return Process.Start(new ProcessStartInfo(file, args) { UseShellExecute = true }); }
@@ -56,6 +57,7 @@ static class OnTopTest
         if (a.Length > 1 && a[0] == "other") return Other(a[1]);
         string me = Application.ExecutablePath; IntPtr user = GetForegroundWindow();
         f = new Form { Text = "ontop dashboard", FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(0, 0, 900, 700) };
+        OnTop.Trace = t => trace.Add(DateTime.UtcNow.ToString("ss.fff ") + t);
         f.Show(); top = new OnTop(f.Handle, () => f.Bounds); f.Activated += (o, e) => top.Raise();
         f.TopMost = true; f.TopMost = false; SetForegroundWindow(f.Handle); f.Activate(); top.Raise(); Pump(500);
         Check("the dashboard is on top", top.On && GetForegroundWindow() == f.Handle);

@@ -34,6 +34,7 @@ class OnTop
     readonly IntPtr me; readonly int pid; readonly Func<Rectangle> area; readonly WinEvent cb; // cb: a field, so that it is not collected while Windows uses it
     readonly Dictionary<IntPtr, DateTime> seen = new Dictionary<IntPtr, DateTime>(); // command windows, and since when they are there
     IntPtr last, aside; DateTime pausedUntil;
+    public static Action<string> Trace = null; // tests
 
     public OnTop(IntPtr window, Func<Rectangle> area)
     {
@@ -66,6 +67,7 @@ class OnTop
     public void Look()
     {
         IntPtr f = GetForegroundWindow(), before = last;
+        if (Trace != null) { DateTime at; var q = new StringBuilder(64); GetClassName(f, q, 64); Trace(f + " " + q + (f == me ? " me" : "") + " visible=" + IsWindowVisible(f) + " on=" + On + " before=" + before + " aside=" + aside + (seen.TryGetValue(f, out at) ? " seen " + at.ToString("ss.fff") : "")); }
         if (f == IntPtr.Zero || !IsWindowVisible(f)) return; // a new window can be in front before it is visible: until then, the one before it counts
         last = f; if (f != aside) aside = IntPtr.Zero;
         if (Mine(f)) { if (f == me) Raise(); if (On) Count(DateTime.UtcNow); return; }
