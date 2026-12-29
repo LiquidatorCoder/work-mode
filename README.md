@@ -62,6 +62,8 @@ Then open **Work mode** from the Start menu. The first time, it tells you what w
 | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>D</kbd> | Takes you back to Work mode from any app. |
 | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Esc</kbd> | If you are ever stuck: choose **Run new task** and type `explorer.exe`. |
 
+Command windows that open by themselves stay behind Work mode. Pick one under **Open windows** or with <kbd>Alt</kbd> + <kbd>Tab</kbd> to see it.
+
 If Work mode crashes or hangs, a separate guard process opens the desktop again.
 
 ## Gaming mode

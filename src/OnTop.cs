@@ -1,0 +1,93 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows.Forms;
+
+// Keeps the dashboard above command windows that open by themselves, such as those of scheduled tasks and build tools.
+// Every other window that comes to the front, and a command window that the user picks, goes over the dashboard as usual.
+class OnTop
+{
+    delegate void WinEvent(IntPtr hook, int ev, IntPtr h, int obj, int child, int thread, int time);
+    [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(int from, int to, IntPtr module, WinEvent cb, int pid, int thread, int flags);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int h2, int flags);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, int what);
+    [DllImport("user32.dll")] static extern long GetWindowLongPtr(IntPtr h, int i);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
+    [StructLayout(LayoutKind.Sequential)] struct Box { public int L, T, R, B; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Box r);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+
+    [StructLayout(LayoutKind.Sequential)] struct Input { public int Type, Pad, X, Y, Data, Flags, Time, Pad2; public IntPtr Extra; } // type 0: the mouse
+    [DllImport("user32.dll")] static extern int SendInput(int n, ref Input i, int size);
+
+    static readonly string[] Consoles = { "ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "mintty" }; // the old console, Windows Terminal, Git Bash
+    const int Stay = 0x13; // no move, no resize, no focus
+    const int NewMs = 2000; // a command window that comes to the front within this time after it opened was not picked by the user
+
+    readonly IntPtr me; readonly int pid; readonly Func<Rectangle> area; readonly WinEvent cb; // cb: a field, so that it is not collected while Windows uses it
+    readonly Dictionary<IntPtr, DateTime> seen = new Dictionary<IntPtr, DateTime>(); // command windows, and since when they are there
+    IntPtr last, aside; DateTime pausedUntil;
+
+    public OnTop(IntPtr window, Func<Rectangle> area)
+    {
+        me = window; this.area = area; GetWindowThreadProcessId(me, out pid); last = GetForegroundWindow();
+        cb = (a, b, c, d, e, f, g) => Look(); SetWinEventHook(3, 3, IntPtr.Zero, cb, 0, 0, 0); // tells when another window comes to the front
+    }
+
+    static bool Topmost(IntPtr h) { return (GetWindowLongPtr(h, -20) & 8) != 0; }
+    public bool On { get { return Topmost(me); } }
+    bool Mine(IntPtr h) { int p; GetWindowThreadProcessId(h, out p); return p == pid; }
+
+    public void Raise()
+    {
+        if (On || DateTime.UtcNow < pausedUntil) return;
+        Count(DateTime.MinValue); SetWindowPos(me, (IntPtr)(-1), 0, 0, 0, 0, Stay);
+    }
+    public void Lower() { SetWindowPos(me, (IntPtr)(-2), 0, 0, 0, 0, Stay); }
+    // The user opens something: whatever it is, it may go over the dashboard.
+    public void Pause() { pausedUntil = DateTime.UtcNow.AddSeconds(30); if (On) Lower(); }
+    public void Resume() { pausedUntil = DateTime.MinValue; }
+
+    void Count(DateTime since)
+    {
+        var now = new HashSet<IntPtr>();
+        foreach (string c in Consoles) for (IntPtr h = IntPtr.Zero; (h = FindWindowEx(IntPtr.Zero, h, c, null)) != IntPtr.Zero && now.Add(h); ) if (IsWindowVisible(h) && !seen.ContainsKey(h)) seen[h] = since;
+        foreach (IntPtr h in seen.Keys.Where(q => !now.Contains(q)).ToList()) seen.Remove(h);
+    }
+
+    // Every second, and when another window comes to the front.
+    public void Look()
+    {
+        IntPtr f = GetForegroundWindow(), before = last; if (f == IntPtr.Zero) return;
+        last = f; if (f != aside) aside = IntPtr.Zero;
+        if (Mine(f)) { if (f == me) Raise(); if (On) Count(DateTime.UtcNow); return; }
+        if (!On) return;
+        Count(DateTime.UtcNow);
+        if (f == aside || Topmost(f) || !IsWindowVisible(f)) return; // a topmost window is over the dashboard already
+        Box r; if (!GetWindowRect(f, out r)) return;
+        // A window on another screen covers nothing. A maximised one reaches a few pixels into the screen next to it.
+        if (!Rectangle.Inflate(area(), -16, -16).IntersectsWith(Rectangle.FromLTRB(r.L, r.T, r.R, r.B))) return;
+        DateTime since; var c = new StringBuilder(64); GetClassName(f, c, 64);
+        if (Consoles.Contains(c.ToString()) && seen.TryGetValue(f, out since) && (DateTime.UtcNow - since).TotalMilliseconds < NewMs)
+        {
+            aside = f; if (before == me) TakeKeyboard(); // typing goes on where it was
+            return;
+        }
+        // Right behind the window that came to the front. A dialog keeps the window it belongs to.
+        IntPtr top = GetAncestor(f, 3); if (top == IntPtr.Zero || !IsWindowVisible(top) || Topmost(top)) top = f;
+        SetWindowPos(me, top, 0, 0, 0, 0, Stay);
+    }
+
+    // Windows only lets the program that got the last input take the keyboard. A mouse move of zero pixels counts as input.
+    void TakeKeyboard() { var i = new Input(); SendInput(1, ref i, Marshal.SizeOf(typeof(Input))); SetForegroundWindow(me); }
+
+    // For the guard: whether this dashboard lies over all other windows.
+    public static bool Covers(IntPtr h, int owner) { int p; GetWindowThreadProcessId(h, out p); return p == owner && IsWindowVisible(h) && Topmost(h); }
+}

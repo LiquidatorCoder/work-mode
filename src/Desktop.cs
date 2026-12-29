@@ -102,6 +102,8 @@ static class DesktopShell
                     bool answers = !IsWindow(window) || SendMessageTimeout(window, 0, IntPtr.Zero, IntPtr.Zero, 2, 3000, out r) != IntPtr.Zero;
                     hung = answers ? 0 : hung + 1;
                     if (hung >= HungLooks && !IsOpen) { Note.Write("guard: the dashboard does not answer, opening the desktop"); Open(); }
+                    // Nothing can go over a hung window that is on top, and Windows cannot move it back either.
+                    if (hung >= HungLooks && OnTop.Covers(window, pid)) { Note.Write("guard: ending the dashboard, it covers the desktop"); try { p.Kill(); } catch (Exception) { } }
                 }
         }
         catch (ArgumentException) { }
