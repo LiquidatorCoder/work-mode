@@ -45,6 +45,7 @@ class OnTop
 
     static bool Topmost(IntPtr h) { return (GetWindowLongPtr(h, -20) & 8) != 0; }
     public bool On { get { return Topmost(me); } }
+    static string At(IntPtr h) { Box r; GetWindowRect(h, out r); return r.L + "," + r.T + "," + r.R + "," + r.B; }
     bool Mine(IntPtr h) { int p; GetWindowThreadProcessId(h, out p); return p == pid; }
 
     public void Raise()
@@ -69,7 +70,7 @@ class OnTop
     public void Look()
     {
         IntPtr f = GetForegroundWindow();
-        if (Trace != null) { DateTime at; var q = new StringBuilder(64); GetClassName(f, q, 64); Trace(f + " " + q + (f == me ? " me" : "") + " visible=" + IsWindowVisible(f) + " on=" + On + " ours=" + ours + " aside=" + aside + (seen.TryGetValue(f, out at) ? " seen " + at.ToString("ss.fff") : "")); }
+        if (Trace != null) { DateTime at; var q = new StringBuilder(64); GetClassName(f, q, 64); Trace(f + " " + q + (f == me ? " me" : "") + " visible=" + IsWindowVisible(f) + " at " + At(f) + " on=" + On + " ours=" + ours + " aside=" + aside + (seen.TryGetValue(f, out at) ? " seen " + at.ToString("ss.fff") : "")); }
         if (f == IntPtr.Zero || !IsWindowVisible(f)) return; // a new window can be in front before it is visible: until then, the one before it counts
         if (f != aside) aside = IntPtr.Zero;
         if (Mine(f)) { ours = true; if (f == me) Raise(); if (On) Count(DateTime.UtcNow); return; }
@@ -78,14 +79,17 @@ class OnTop
         if (f == aside) { if (ours && (DateTime.UtcNow - asideAt).TotalSeconds < 3) TakeKeyboard(); return; } // it took the keyboard again
         if (Topmost(f)) return; // a topmost window is over the dashboard already
         Box r; if (!GetWindowRect(f, out r)) return;
+        var c = new StringBuilder(64); GetClassName(f, c, 64); bool console = Consoles.Contains(c.ToString()); Rectangle w = Rectangle.FromLTRB(r.L, r.T, r.R, r.B);
+        // Windows Terminal has a helper window that nobody can see. It says nothing about where the user is.
+        bool unseen = w.Width <= 0 || w.Height <= 0 || !SystemInformation.VirtualScreen.IntersectsWith(w); if (unseen && !console) return;
         // A window on another screen covers nothing. A maximised one reaches a few pixels into the screen next to it.
-        if (!Rectangle.Inflate(area(), -16, -16).IntersectsWith(Rectangle.FromLTRB(r.L, r.T, r.R, r.B))) { ours = false; return; }
-        DateTime since; var c = new StringBuilder(64); GetClassName(f, c, 64);
-        if (Consoles.Contains(c.ToString()) && seen.TryGetValue(f, out since) && ((DateTime.UtcNow - since).TotalMilliseconds < NewMs || !UserActed))
+        if (!unseen && !Rectangle.Inflate(area(), -16, -16).IntersectsWith(w)) { ours = false; return; }
+        DateTime since; if (console && seen.TryGetValue(f, out since) && ((DateTime.UtcNow - since).TotalMilliseconds < NewMs || !UserActed))
         {
             aside = f; asideAt = DateTime.UtcNow; if (ours) TakeKeyboard(); // typing goes on where it was
             return;
         }
+        if (unseen) return;
         // Right behind the window that came to the front. A dialog keeps the window it belongs to.
         ours = false; IntPtr top = GetAncestor(f, 3); if (top == IntPtr.Zero || !IsWindowVisible(top) || Topmost(top)) top = f;
         SetWindowPos(me, top, 0, 0, 0, 0, Stay);
