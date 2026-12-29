@@ -36,6 +36,7 @@ partial class Dashboard : Form
 
     // ---- state
     Mode mode = Mode.Desktop; bool switching, closing, closeLater; volatile bool live = true;
+    OnTop top; bool Seen { get { return front || top != null && mode == Mode.Work && top.On && !Away; } } // on the screen, also while another window has the keyboard
     volatile bool front = true; readonly AutoResetEvent wake = new AutoResetEvent(false); // set when Work mode opens, so its numbers are there at once
     Snap snap = new Snap(); State gm = new State();
     readonly Past cpu = new Past(), ram = new Past(), disk = new Past();
@@ -70,7 +71,7 @@ partial class Dashboard : Form
         var m = new ContextMenuStrip(); m.Items.Add("-"); m.Opening += (o, e) => { TrayMenu(m); e.Cancel = false; };
         tray.ContextMenuStrip = m;
         clock.Tick += (o, e) => Tick();
-        Activated += (o, e) => { if (!front) wake.Set(); front = true; Redraw(); }; Deactivate += (o, e) => front = false;
+        Activated += (o, e) => { if (!front) wake.Set(); front = true; if (top != null && mode == Mode.Work) top.Raise(); Redraw(); }; Deactivate += (o, e) => front = false;
     }
 
     // Tests run beside the screen and leave the keyboard alone, so they do not get in anyone's way.
@@ -85,6 +86,7 @@ partial class Dashboard : Form
         base.OnLoad(e);
         RegisterHotKey(Handle, 1, 0x4003, (int)Keys.D); // Ctrl+Alt+D
         new Thread(Watch) { IsBackground = true, Name = "watch" }.Start(); ThreadPool.QueueUserWorkItem(o => { bool b = Config.StopsChats; });
+        if (Requests == null) top = new OnTop(Handle, () => Area);
         ReadGaming(); lastOp = gm.OpId; clock.Start();
         if (gm.Phase == State.On || gm.Phase == State.TurningOn) { mode = Mode.Gaming; tray.Visible = true; BeginInvoke((Action)(() => { Hide(); })); }
         else if (Program.Back == "desktop") { tray.Visible = true; BeginInvoke((Action)(() => { Hide(); Program.Back = ""; })); }
@@ -108,7 +110,7 @@ partial class Dashboard : Form
             Bounds = Area; Show(); ToFront(); front = true; Redraw(); return;
         }
         Bounds = Area; Show(); WindowState = FormWindowState.Normal; ToFront(); front = true;
-        mode = Mode.Work; wake.Set(); tray.Visible = false; Redraw(); Frame(); ReadMenu(); // so the drawer and the search have the apps at once
+        mode = Mode.Work; if (top != null) { top.Resume(); top.Raise(); } wake.Set(); tray.Visible = false; Redraw(); Frame(); ReadMenu(); // so the drawer and the search have the apps at once
         if (!DesktopShell.IsOpen) { Keys_(true); EnsureGuard(); return; }
         string wait = DesktopShell.Wait; closeLater = wait != null;
         if (closeLater) { Say(wait, false); return; } // Tick tries again
@@ -227,7 +229,7 @@ partial class Dashboard : Form
         catch (Exception e) { Note.Write("sign-in entry: " + e.Message); }
     }
 
-    void ToFront() { if (Requests != null) return; TopMost = true; TopMost = false; SetForegroundWindow(Handle); Activate(); }
+    void ToFront() { if (Requests != null) return; TopMost = true; TopMost = false; SetForegroundWindow(Handle); Activate(); if (mode == Mode.Work && top != null) top.Raise(); }
 
     void ToDesktop(Mode to, Action then = null)
     {
@@ -237,7 +239,7 @@ partial class Dashboard : Form
         {
             switching = false;
             if (!ok) { Say("The desktop did not open. Press Ctrl+Shift+Esc, then run explorer.exe from Task Manager.", true); return; }
-            mode = to; tray.Visible = true; Hide(); front = false; ask = null; tuning = false; drawer = false; find = null;
+            mode = to; tray.Visible = true; Hide(); if (top != null) top.Lower(); front = false; ask = null; tuning = false; drawer = false; find = null;
             if (phone != null) { phone.Dispose(); phone = null; } DropCanvas(); GC.Collect(); if (then != null) then();
         });
     }
@@ -384,7 +386,8 @@ partial class Dashboard : Form
         Update_(); if (ticks % 5 == 0) SavePower();
         if (mode == Mode.Work && ticks % 10 == 0) EnsureGuard();
         if (toast != "" && DateTime.Now > toastUntil && !(closeLater && toast.StartsWith("Waiting"))) { toast = ""; Redraw(); }
-        behind = front ? 0 : behind + 1; if (behind == 10) DropCanvas(); // the picture takes 8 MB, which the app in front may need
+        if (mode == Mode.Work && !switching && top != null) top.Look();
+        behind = Seen ? 0 : behind + 1; if (behind == 10) DropCanvas(); // the picture takes 8 MB, which the app in front may need
         if (Visible && DateTime.Now.Minute != minute) { minute = DateTime.Now.Minute; asked = false; Redraw(); Frame(); if (behind > 10) DropCanvas(); } // otherwise new numbers bring a new picture, and behind another window none is needed
     }
     bool savingNow;
@@ -431,7 +434,7 @@ partial class Dashboard : Form
                 // Android and Linux can take seconds to answer, so they are asked on the side. Their answers go in here.
                 if (phoneAsk != null && phoneAsk.IsCompleted) { var a = phoneAsk; phoneAsk = null; if (Config.HasEmulator && x.EmulatorBytes > 0) Try(() => a.Result(x)); else Phone(null); }
                 if (linuxAsk != null && linuxAsk.IsCompleted) { var a = linuxAsk; linuxAsk = null; Try(() => a.Result(x)); }
-                if (front || n % 15 == 0)
+                if (Seen || n % 15 == 0)
                 {
                     if (n % 2 == 0) Try(() => { x.Windows = OpenWindows.List(); });
                     if (n % 4 == 0 && Config.FoundChats) Try(() => T3Data.Read(x));
@@ -444,7 +447,7 @@ partial class Dashboard : Form
                         {
                             string[] said = Adb.Shell("getprop sys.boot_completed; dumpsys window displays | grep -m1 mCurrentFocus").Split('\n'); if (said[0].Trim() != "1") return y => y.Emulator = Emu.Starting;
                             string app = Adb.AppName(said.Length > 1 ? said[1] : ""); Size z; lock (phoneLock) z = phoneSize;
-                            if (front) { Bitmap b = Adb.Picture(z, phone == null); if (b != null) Phone(b); } // null: the same as before
+                            if (Seen) { Bitmap b = Adb.Picture(z, phone == null); if (b != null) Phone(b); } // null: the same as before
                             return y => { y.EmulatorApp = app; y.Emulator = Emu.Ready; badSince = DateTime.MinValue; };
                         }
                         catch (Exception)
@@ -465,12 +468,12 @@ partial class Dashboard : Form
                     // A busy Linux can be slow to answer, so the last answer stays for a while.
                     if (!x.Linux || !Config.HasLinux || (DateTime.UtcNow - x.JobsAt).TotalSeconds > 90) { x.CiJobs = -1; x.Jobs = new List<Job>(); }
                 }
-                if (!front && linuxAsk == null || !x.Linux) Try(() => { if (linuxAsk == null || linuxAsk.IsCompleted) Linux.Close(); }); // an open shell would keep Linux awake
+                if (!Seen && linuxAsk == null || !x.Linux) Try(() => { if (linuxAsk == null || linuxAsk.IsCompleted) Linux.Close(); }); // an open shell would keep Linux awake
                 s = x; n++;
-                try { BeginInvoke((Action)(() => { snap = x; cpu.Add(x.Cpu); ram.Add(100.0 * x.RamUsed / Math.Max(1, x.RamTotal)); disk.Add(x.DiskBusy); if (front) Redraw(); })); } catch (InvalidOperationException) { Linux.Close(); return; }
+                try { BeginInvoke((Action)(() => { snap = x; cpu.Add(x.Cpu); ram.Add(100.0 * x.RamUsed / Math.Max(1, x.RamTotal)); disk.Add(x.DiskBusy); if (Seen) Redraw(); })); } catch (InvalidOperationException) { Linux.Close(); return; }
             }
             catch (Exception e) { Marks.Failed("looking: " + e); }
-            wake.WaitOne((front ? 1000 : 2000) * (OnBattery ? 2 : 1)); // looking less often saves battery
+            wake.WaitOne((Seen ? 1000 : 2000) * (OnBattery ? 2 : 1)); // looking less often saves battery
         }
     }
     static string LimitsDir { get { return Path.Combine(Path.GetDirectoryName(Config.T3Data.TrimEnd('\\', '/')), "caches"); } }
@@ -554,12 +557,12 @@ partial class Dashboard : Form
     // On the side: Windows can take seconds to start something, and this screen keeps answering.
     void Launch(string name, string file, string args)
     {
-        Say("Opening " + name + "...", false); string wrong = "";
+        Say("Opening " + name + "...", false); string wrong = ""; if (top != null) top.Pause();
         Later(() =>
         {
             try { using (Process.Start(new ProcessStartInfo(file, args) { UseShellExecute = true, WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) })) return true; }
             catch (Exception e) { wrong = e.Message; return false; }
-        }, ok => { if (!ok) Say(name + " could not be opened: " + wrong, true); });
+        }, ok => { if (ok) return; if (top != null) top.Resume(); Say(name + " could not be opened: " + wrong, true); });
     }
 
     void OpenPage(string name, string url) { if (Config.Browser != "") Launch(name, Config.Browser, url); else Launch(name, url, ""); }
