@@ -49,6 +49,7 @@ class OnTop
 
     public void Raise()
     {
+        if (GetForegroundWindow() == me) ours = true;
         if (On || DateTime.UtcNow < pausedUntil) return;
         Count(DateTime.MinValue); SetWindowPos(me, (IntPtr)(-1), 0, 0, 0, 0, Stay);
     }
