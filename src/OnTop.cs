@@ -33,12 +33,13 @@ class OnTop
 
     readonly IntPtr me; readonly int pid; readonly Func<Rectangle> area; readonly WinEvent cb; // cb: a field, so that it is not collected while Windows uses it
     readonly Dictionary<IntPtr, DateTime> seen = new Dictionary<IntPtr, DateTime>(); // command windows, and since when they are there
-    IntPtr last, aside; DateTime pausedUntil;
+    IntPtr aside; DateTime asideAt, pausedUntil;
+    bool ours; // the dashboard had the keyboard before command windows took it
     public static Action<string> Trace = null; // tests
 
     public OnTop(IntPtr window, Func<Rectangle> area)
     {
-        me = window; this.area = area; GetWindowThreadProcessId(me, out pid); last = GetForegroundWindow();
+        me = window; this.area = area; GetWindowThreadProcessId(me, out pid);
         cb = (a, b, c, d, e, f, g) => Look(); SetWinEventHook(3, 3, IntPtr.Zero, cb, 0, 0, 0); // tells when another window comes to the front
     }
 
@@ -66,25 +67,26 @@ class OnTop
     // Every second, and when another window comes to the front.
     public void Look()
     {
-        IntPtr f = GetForegroundWindow(), before = last;
-        if (Trace != null) { DateTime at; var q = new StringBuilder(64); GetClassName(f, q, 64); Trace(f + " " + q + (f == me ? " me" : "") + " visible=" + IsWindowVisible(f) + " on=" + On + " before=" + before + " aside=" + aside + (seen.TryGetValue(f, out at) ? " seen " + at.ToString("ss.fff") : "")); }
+        IntPtr f = GetForegroundWindow();
+        if (Trace != null) { DateTime at; var q = new StringBuilder(64); GetClassName(f, q, 64); Trace(f + " " + q + (f == me ? " me" : "") + " visible=" + IsWindowVisible(f) + " on=" + On + " ours=" + ours + " aside=" + aside + (seen.TryGetValue(f, out at) ? " seen " + at.ToString("ss.fff") : "")); }
         if (f == IntPtr.Zero || !IsWindowVisible(f)) return; // a new window can be in front before it is visible: until then, the one before it counts
-        last = f; if (f != aside) aside = IntPtr.Zero;
-        if (Mine(f)) { if (f == me) Raise(); if (On) Count(DateTime.UtcNow); return; }
-        if (!On) return;
+        if (f != aside) aside = IntPtr.Zero;
+        if (Mine(f)) { ours = true; if (f == me) Raise(); if (On) Count(DateTime.UtcNow); return; }
+        if (!On) { ours = false; return; }
         Count(DateTime.UtcNow);
-        if (f == aside || Topmost(f)) return; // a topmost window is over the dashboard already
+        if (f == aside) { if (ours && (DateTime.UtcNow - asideAt).TotalSeconds < 3) TakeKeyboard(); return; } // it took the keyboard again
+        if (Topmost(f)) return; // a topmost window is over the dashboard already
         Box r; if (!GetWindowRect(f, out r)) return;
         // A window on another screen covers nothing. A maximised one reaches a few pixels into the screen next to it.
-        if (!Rectangle.Inflate(area(), -16, -16).IntersectsWith(Rectangle.FromLTRB(r.L, r.T, r.R, r.B))) return;
+        if (!Rectangle.Inflate(area(), -16, -16).IntersectsWith(Rectangle.FromLTRB(r.L, r.T, r.R, r.B))) { ours = false; return; }
         DateTime since; var c = new StringBuilder(64); GetClassName(f, c, 64);
         if (Consoles.Contains(c.ToString()) && seen.TryGetValue(f, out since) && ((DateTime.UtcNow - since).TotalMilliseconds < NewMs || !UserActed))
         {
-            aside = f; if (before == me) TakeKeyboard(); // typing goes on where it was
+            aside = f; asideAt = DateTime.UtcNow; if (ours) TakeKeyboard(); // typing goes on where it was
             return;
         }
         // Right behind the window that came to the front. A dialog keeps the window it belongs to.
-        IntPtr top = GetAncestor(f, 3); if (top == IntPtr.Zero || !IsWindowVisible(top) || Topmost(top)) top = f;
+        ours = false; IntPtr top = GetAncestor(f, 3); if (top == IntPtr.Zero || !IsWindowVisible(top) || Topmost(top)) top = f;
         SetWindowPos(me, top, 0, 0, 0, 0, Stay);
     }
 

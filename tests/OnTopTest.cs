@@ -10,7 +10,7 @@ static class OnTopTest
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
     static readonly System.Collections.Generic.List<string> trace = new System.Collections.Generic.List<string>();
     static int bad; static Form f; static OnTop top;
-    static void Check(string name, bool ok) { if (!ok) bad++; Console.WriteLine((ok ? "PASS " : "FAIL ") + name); if (!ok) foreach (string t in trace) Console.WriteLine("      " + t); trace.Clear(); }
+    static void Check(string name, bool ok) { if (!ok) bad++; Console.WriteLine((ok ? "PASS " : "FAIL ") + name); if (!ok) foreach (string t in trace) Console.WriteLine("      " + t); }
     static void Pump(int ms) { DateTime end = DateTime.UtcNow.AddMilliseconds(ms), look = DateTime.UtcNow.AddSeconds(1); while (DateTime.UtcNow < end) { Application.DoEvents(); if (DateTime.UtcNow > look) { top.Look(); look = look.AddSeconds(1); } Thread.Sleep(10); } }
     static bool Above(IntPtr a, IntPtr b) { for (IntPtr h = GetWindow(b, 3); h != IntPtr.Zero; h = GetWindow(h, 3)) if (h == a) return true; return false; }
     static Process Open(string file, string args) { return Process.Start(new ProcessStartInfo(file, args) { UseShellExecute = true }); }
@@ -29,7 +29,7 @@ static class OnTopTest
         IntPtr h = GetForegroundWindow(); var s = new System.Text.StringBuilder(256); GetWindowText(h, s, 256);
         Check(name, h == f.Handle); if (h != f.Handle) Console.WriteLine("      it is with " + h + " '" + s + "'");
     }
-    static void Kill(Process p) { try { p.Kill(); } catch (InvalidOperationException) { } p.Dispose(); }
+    static void Kill(Process p) { trace.Clear(); try { p.Kill(); } catch (InvalidOperationException) { } p.Dispose(); }
 
     [DllImport("kernel32.dll")] static extern bool AllocConsole();
     [DllImport("kernel32.dll")] static extern bool FreeConsole();
