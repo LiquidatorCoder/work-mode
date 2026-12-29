@@ -65,12 +65,13 @@ class OnTop
     // Every second, and when another window comes to the front.
     public void Look()
     {
-        IntPtr f = GetForegroundWindow(), before = last; if (f == IntPtr.Zero) return;
+        IntPtr f = GetForegroundWindow(), before = last;
+        if (f == IntPtr.Zero || !IsWindowVisible(f)) return; // a new window can be in front before it is visible: until then, the one before it counts
         last = f; if (f != aside) aside = IntPtr.Zero;
         if (Mine(f)) { if (f == me) Raise(); if (On) Count(DateTime.UtcNow); return; }
         if (!On) return;
         Count(DateTime.UtcNow);
-        if (f == aside || Topmost(f) || !IsWindowVisible(f)) return; // a topmost window is over the dashboard already
+        if (f == aside || Topmost(f)) return; // a topmost window is over the dashboard already
         Box r; if (!GetWindowRect(f, out r)) return;
         // A window on another screen covers nothing. A maximised one reaches a few pixels into the screen next to it.
         if (!Rectangle.Inflate(area(), -16, -16).IntersectsWith(Rectangle.FromLTRB(r.L, r.T, r.R, r.B))) return;

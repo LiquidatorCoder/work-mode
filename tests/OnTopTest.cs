@@ -23,12 +23,29 @@ static class OnTopTest
         return IntPtr.Zero;
     }
     static IntPtr Wait(string title) { for (int i = 0; i < 100; i++) { IntPtr h = Find(title); if (h != IntPtr.Zero) return h; Pump(50); } throw new Exception(title + " did not open"); }
+    static void Keyboard(string name)
+    {
+        IntPtr h = GetForegroundWindow(); var s = new System.Text.StringBuilder(256); GetWindowText(h, s, 256);
+        Check(name, h == f.Handle); if (h != f.Handle) Console.WriteLine("      it is with " + h + " '" + s + "'");
+    }
     static void Kill(Process p) { try { p.Kill(); } catch (InvalidOperationException) { } p.Dispose(); }
+
+    [DllImport("kernel32.dll")] static extern bool AllocConsole();
+    [DllImport("kernel32.dll")] static extern bool FreeConsole();
+    [DllImport("kernel32.dll")] static extern IntPtr GetConsoleWindow();
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int n);
+    // A command window that is in front before it is visible.
+    static void Late()
+    {
+        FreeConsole(); AllocConsole(); Console.Title = "ontop-late"; IntPtr h = GetConsoleWindow(); ShowWindow(h, 0);
+        SetForegroundWindow(h); Thread.Sleep(300); ShowWindow(h, 5); SetForegroundWindow(h); Thread.Sleep(20000);
+    }
 
     // Another program with one ordinary window, or with a window that hangs.
     static int Other(string kind)
     {
         var w = new Form { Text = "ontop " + kind, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(100, 100, 400, 300), TopMost = kind == "hung" };
+        if (kind == "late") { Late(); return 0; }
         if (kind == "hung") w.Shown += (o, e) => w.BeginInvoke((Action)(() => Thread.Sleep(30000)));
         w.Shown += (o, e) => w.Activate(); Application.Run(w); return 0;
     }
@@ -45,13 +62,17 @@ static class OnTopTest
 
         Process c = Cmd("ontop-cli"); Pump(3500); IntPtr h = Wait("ontop-cli");
         Check("a command window that opens by itself stays behind", Above(f.Handle, h) && top.On);
-        Check("and the keyboard stays with the dashboard", GetForegroundWindow() == f.Handle);
+        Keyboard("and the keyboard stays with the dashboard");
         SetForegroundWindow(h); Pump(500);
         Check("the user picks it: it comes over the dashboard", Above(h, f.Handle) && !top.On);
         Kill(c); SetForegroundWindow(f.Handle); f.Activate(); Pump(500);
         Check("back on the dashboard: on top again", top.On);
 
-        Process w = Start(me, "other plain"); h = Wait("ontop plain"); Pump(700);
+        Process w = Open("conhost.exe", "\"" + me + "\" other late"); h = Wait("ontop-late"); Pump(1500);
+        Check("a command window that is visible late stays behind", Above(f.Handle, h) && top.On); Keyboard("and the keyboard stays with the dashboard");
+        Kill(w); Pump(300); SetForegroundWindow(f.Handle); f.Activate(); Pump(300);
+
+        w = Start(me, "other plain"); h = Wait("ontop plain"); Pump(700);
         Check("another window comes over the dashboard", Above(h, f.Handle) && !top.On);
         Kill(w); SetForegroundWindow(f.Handle); f.Activate(); Pump(500);
 
