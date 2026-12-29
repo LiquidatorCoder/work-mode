@@ -27,7 +27,7 @@ class OnTop
     [StructLayout(LayoutKind.Sequential)] struct Input { public int Type, Pad, X, Y, Data, Flags, Time, Pad2; public IntPtr Extra; } // type 0: the mouse
     [DllImport("user32.dll")] static extern int SendInput(int n, ref Input i, int size);
 
-    static readonly string[] Consoles = { "ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "mintty" }; // the old console, Windows Terminal, Git Bash
+    static readonly string[] Consoles = { "ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "PseudoConsoleWindow", "mintty" }; // the old console, Windows Terminal and its helper, Git Bash
     const int Stay = 0x13; // no move, no resize, no focus
     const int NewMs = 2000; // a command window that comes to the front within this time after it opened was not picked by the user
 
@@ -78,7 +78,7 @@ class OnTop
         // A window on another screen covers nothing. A maximised one reaches a few pixels into the screen next to it.
         if (!Rectangle.Inflate(area(), -16, -16).IntersectsWith(Rectangle.FromLTRB(r.L, r.T, r.R, r.B))) return;
         DateTime since; var c = new StringBuilder(64); GetClassName(f, c, 64);
-        if (Consoles.Contains(c.ToString()) && seen.TryGetValue(f, out since) && (DateTime.UtcNow - since).TotalMilliseconds < NewMs)
+        if (Consoles.Contains(c.ToString()) && seen.TryGetValue(f, out since) && ((DateTime.UtcNow - since).TotalMilliseconds < NewMs || !UserActed))
         {
             aside = f; if (before == me) TakeKeyboard(); // typing goes on where it was
             return;
@@ -89,7 +89,22 @@ class OnTop
     }
 
     // Windows only lets the program that got the last input take the keyboard. A mouse move of zero pixels counts as input.
-    void TakeKeyboard() { var i = new Input(); SendInput(1, ref i, Marshal.SizeOf(typeof(Input))); SetForegroundWindow(me); }
+    void TakeKeyboard() { Nudge(); nudged = Environment.TickCount; SetForegroundWindow(me); }
+    public static void Nudge() { var i = new Input(); SendInput(1, ref i, Marshal.SizeOf(typeof(Input))); }
+
+    // When a window closes or hides, Windows picks the next one itself, which can be an old command window. A user who picks one has just used the keyboard or mouse.
+    int nudged;
+    [StructLayout(LayoutKind.Sequential)] struct LastInput { public int Len; public int Tick; }
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput i);
+    bool UserActed
+    {
+        get
+        {
+            var i = new LastInput { Len = 8 }; if (!GetLastInputInfo(ref i)) return true;
+            bool own = nudged != 0 && Math.Abs((long)unchecked(i.Tick - nudged)) <= 50;
+            return !own && unchecked(Environment.TickCount - i.Tick) < 1500;
+        }
+    }
 
     // For the guard: whether this dashboard lies over all other windows.
     public static bool Covers(IntPtr h, int owner) { int p; GetWindowThreadProcessId(h, out p); return p == owner && IsWindowVisible(h) && Topmost(h); }

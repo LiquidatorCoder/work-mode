@@ -65,7 +65,7 @@ static class OnTopTest
         Process c = Cmd("ontop-cli"); Pump(3500); IntPtr h = Wait("ontop-cli");
         Check("a command window that opens by itself stays behind", Above(f.Handle, h) && top.On);
         Keyboard("and the keyboard stays with the dashboard");
-        SetForegroundWindow(h); Pump(500);
+        OnTop.Nudge(); SetForegroundWindow(h); Pump(500);
         Check("the user picks it: it comes over the dashboard", Above(h, f.Handle) && !top.On);
         Kill(c); SetForegroundWindow(f.Handle); f.Activate(); Pump(500);
         Check("back on the dashboard: on top again", top.On);
