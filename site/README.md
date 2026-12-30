@@ -1,6 +1,6 @@
 # Work mode website
 
-A static page with no build step. To see it, serve this folder and open it in a browser:
+A static page with no build step. It is live at https://liquidatorcoder.github.io/work-mode/, and every change of this folder on `main` is published by itself. To see it, serve this folder and open it in a browser:
 
 ```powershell
 python -m http.server 4173 --directory site
