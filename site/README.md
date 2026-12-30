@@ -27,4 +27,6 @@ npx @gltf-transform/cli@4 meshopt <temp>/wide/room.glb img/room/wide.glb --quant
 
 Then the same three commands with `phone` instead of `wide`. For a quick look at the models, add `look` to the Blender command. Always write the model and its light from the same run: their maps change each time.
 
+`python make/phone.py` draws the always-on display of the phone. It needs no new model or light.
+
 The oak is [Oak Veneer 01](https://polyhaven.com/a/oak_veneer_01) from Poly Haven (CC0).

@@ -13,20 +13,22 @@ const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, .05, 8
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new THREE.RoomEnvironment(), .03).texture;
 const SW = 3.84, SH = 2.16, CY = 1.62; // the screen of the monitor is 16 to 9
 
-const themes = { // name: background, accent, wall
+const first = 'paper', themes = { // name: background, accent, wall
+  paper: ['#f3ede2', '#0d7670', '#f3bd58'],
   dark: ['#0d0f12', '#00cc6a', '#ff8456'], black: ['#000000', '#2dc8be', '#3fb5aa'], midnight: ['#0d1324', '#5ca0ff', '#6b9bf5'],
-  plum: ['#19101f', '#b48cff', '#b98af0'], light: ['#f6f7f9', '#008446', '#ff9fb2'], paper: ['#f3ede2', '#0d7670', '#f3bd58']
+  plum: ['#19101f', '#b48cff', '#b98af0'], light: ['#f6f7f9', '#008446', '#ff9fb2']
 };
 const loader = new THREE.TextureLoader(), pictures = {};
 const picture = (name, done) => pictures[name] ? done?.() : (pictures[name] = loader.load(`img/${name}.png`, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; renderer.initTexture(t); t.done = true; done?.(); }, undefined, () => pictures[name] = null));
-picture('dark', () => ready());
+picture(first, () => ready());
 // Shows picture a, or b up to k of the width. What is outside of the focus gets darker.
 const face = new THREE.ShaderMaterial({
-  uniforms: { a: { value: pictures.dark }, b: { value: pictures.dark }, k: { value: 0 }, dim: { value: 0 }, head: { value: 0 }, foc: { value: new THREE.Vector4(0, 0, 1, 1) } },
+  uniforms: { a: { value: pictures[first] }, b: { value: pictures[first] }, k: { value: 0 }, dim: { value: 0 }, head: { value: 0 }, foc: { value: new THREE.Vector4(0, 0, 1, 1) } },
   vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader: `uniform sampler2D a,b;uniform float k,dim,head;uniform vec4 foc;varying vec2 u;
+  float box(vec4 b){vec2 p=vec2(u.x,1.-u.y),q=abs(p-(b.xy+b.zw)*.5)-(b.zw-b.xy)*.5;q=q*vec2(1920.,1080.)+16.;return length(max(q,0.))+min(max(q.x,q.y),0.)-16.;} // how far outside, with round corners
   void main(){vec3 c=(k>0.&&u.x<k)?texture2D(b,u).rgb:texture2D(a,u).rgb;
-  float o=max(max(foc.x-u.x,u.x-foc.z),max(foc.y-(1.-u.y),(1.-u.y)-foc.w));if(head>.5&&u.x<.6&&u.y>.82&&u.y<.905)o=0.;c=mix(c,c*.3,dim*smoothstep(0.,.012,o));
+  float o=box(foc);if(head>.5)o=min(o,box(vec4(.023,.107,.56,.17)));c=mix(c,c*.3,dim*smoothstep(0.,4.,o));
   gl_FragColor=vec4(c,1.);
   #include <colorspace_fragment>
   }`
@@ -46,7 +48,7 @@ const looks = { // how each material of the model looks
 };
 const images = {}, image = (n, color) => images[n] ??= loadImage(n, color), wallColor = new THREE.Color(), bulbs = [];
 function material(name, day, eve) {
-  if (name == 'phone') { const t = loader.load('img/app.jpg'); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return new THREE.MeshBasicMaterial({ map: t, toneMapped: false }); }
+  if (name == 'phone') { const t = loader.load('img/phone.png'); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return new THREE.MeshBasicMaterial({ map: t, color: '#ddd', toneMapped: false }); } // an always-on display, without reflections, so that it stays quiet
   const { map, bumps, ...k } = looks[name], m = new THREE.MeshStandardMaterial({ roughness: .6, ...k, dithering: true, lightMap: day, lightMapIntensity: Math.PI * TOP });
   if (map) m.map = image(map); if (bumps) { m.normalMap = image(bumps, false); m.normalScale.set(.5, .5); }
   if (name == 'lampin') m.lightMapIntensity *= .3; // it is so close to the bulb that it would be plain white
@@ -71,7 +73,7 @@ function room(n) {
     g.add(made); await Promise.all(Object.values(light).flat().map(t => new Promise(r => { const f = () => t.image?.width ? r() : setTimeout(f, 30); f(); }))); await renderer.compileAsync(g, cam, scene); g.done = true; ready();
   });
 }
-const ready = () => { if (pictures.dark?.done && rooms[small ? 'phone' : 'wide']?.done) document.body.classList.add('ready'); };
+const ready = () => { if (pictures[first]?.done && rooms[small ? 'phone' : 'wide']?.done) document.body.classList.add('ready'); };
 
 /* only for shine: the light itself is in the pictures */
 const sun = new THREE.DirectionalLight('#ffe2b8', 2.4); sun.position.set(-5.4, 4.5, 6.2); scene.add(sun);
@@ -80,15 +82,15 @@ const lamp = new THREE.Group(); for (const [x, y, w, h] of [[-.78, 2.2, .75, .8]
 
 /* where the camera goes. at: a place on the screen in pixels of a 1920 by 1080 picture */
 const at = (x, y) => V((x / 1920 - .5) * SW, CY + (.5 - y / 1080) * SH, -.55);
-// p: looks at, d: distance, x and y: from the side and from above, s: moved in the window, e: evening, f: part of the screen that stays bright (head: the headline too), show: another picture on the monitor
+// p: looks at, d: distance, x and y: from the side and from above, s: moved in the window, e: evening, f: part of the screen that stays bright (head: the headline too), show: another picture on the monitor, dim: how much darker the rest gets
 const stops = [
   { p: V(0, 1.06, 0), d: 9.7, x: 0, y: .7, s: 0, e: 0 },
   { p: at(560, 545), d: 4.35, x: -.6, y: .1, s: -.15, e: 0, head: 1, f: [44, 416, 1012, 972] },
   { p: at(769, 330), d: 5.1, x: .6, y: .12, s: .165, e: 0, f: [44, 192, 1494, 418] },
   { p: at(1252, 670), d: 3.2, x: .55, y: .1, s: .17, e: 0, f: [1010, 416, 1494, 972] },
-  { p: at(960, 420), d: 4.3, x: -.5, y: .1, s: -.15, e: 0, f: [578, 22, 1344, 618], show: 'find' },
+  { p: at(960, 420), d: 4.3, x: -.5, y: .1, s: -.15, e: 0, f: [578, 22, 1344, 618], show: 'find', dim: .35 },
   { p: at(1692, 520), d: 3.7, x: .5, y: .1, s: .17, e: 0, f: [1500, 100, 1890, 968] },
-  { p: at(1668, 985), d: 2.7, x: 1.1, y: .5, s: .16, e: 1, f: [1460, 976, 1884, 1062] },
+  { p: at(1668, 985), d: 2.7, x: .7, y: .5, s: .16, e: 1, f: [1460, 976, 1884, 1062] },
   { p: V(0, 1.35, 0), d: 10.4, x: 1.4, y: .8, s: -.165, e: 0 }
 ];
 // A phone shows all of the bright part, above the card, from the front.
@@ -105,12 +107,12 @@ function chapter() {
 }
 
 /* themes: the monitor and the wall change together */
-let theme = 'dark', shown = 'dark', wiping = false; const paint = new THREE.Color(themes.dark[2]); wallColor.copy(paint); const pick = $('pick');
-pick.innerHTML = Object.entries(themes).map(([n, [b, a]]) => `<button data-n="${n}" aria-pressed="${n == 'dark'}" style="--b:${b};--a:${a}"><i></i>${n[0].toUpperCase() + n.slice(1)}</button>`).join('');
+let theme = first, shown = first, wiping = false; const paint = new THREE.Color(themes[first][2]); wallColor.copy(paint); const pick = $('pick');
+pick.innerHTML = Object.entries(themes).map(([n, [b, a]]) => `<button data-n="${n}" aria-pressed="${n == first}" style="--b:${b};--a:${a}"><i></i>${n[0].toUpperCase() + n.slice(1)}</button>`).join('');
 pick.onclick = e => {
   const n = e.target.closest('button')?.dataset.n; if (!n || n == theme) return;
   theme = n; for (const b of pick.children) b.setAttribute('aria-pressed', b.dataset.n == n);
-  picture(n);
+  picture(n); document.body.dataset.theme = n;
 };
 
 /* the lamp, with its button or by clicking the lamp itself */
@@ -135,7 +137,7 @@ function frame(now) {
   cards.forEach((c, k) => { const o = clamp(2.2 - Math.abs(ch - k - 1) * 6); c.style.opacity = o; c.style.visibility = o < .02 ? 'hidden' : 'visible'; });
   { const up = Math.max(0, innerHeight - end), c = cards.at(-1); c.style.transform = up ? `translateY(${-up}px)` : ''; } // the last card leaves with the room
 
-  const u = face.uniforms, s = stops[at].f; u.dim.value = s ? clamp(1.6 - Math.abs(ch - at) * 4) : 0; if (s) u.head.value = stops[at].head ?? 0, u.foc.value.set(s[0] / 1920, s[1] / 1080, s[2] / 1920, s[3] / 1080);
+  const u = face.uniforms, s = stops[at].f; u.dim.value = s ? clamp(1.6 - Math.abs(ch - at) * 4) * (stops[at].dim ?? 1) : 0; if (s) u.head.value = stops[at].head ?? 0, u.foc.value.set(s[0] / 1920, s[1] / 1080, s[2] / 1920, s[3] / 1080);
   const next = stops[at].show ?? theme; // the new picture moves over the old one
   if (next != shown && !wiping) { picture(next); if (pictures[next]?.done) { shown = next; u.b.value = pictures[next]; u.k.value = .001; wiping = true; if (next == theme) paint.set(themes[next][2]); } }
   if (wiping) { u.k.value = reduced ? 1 : Math.min(1, u.k.value + dt * 1.7); if (u.k.value >= 1) { u.a.value = u.b.value; u.k.value = 0; wiping = false; } }
