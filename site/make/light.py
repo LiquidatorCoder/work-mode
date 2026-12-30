@@ -16,5 +16,5 @@ for g in ('wall', 'desk', 'things'):
         s = np.where(v <= .0031308, v * 12.92, 1.055 * np.maximum(v, 1e-9) ** (1 / 2.4) - .055) * 255; s += np.random.default_rng(1).random(s.shape) - .5
         im = Image.fromarray(s.round().clip(0, 255).astype('uint8')); im.save(os.path.join(out, f'{layout}-{g}-{when}.webp'), quality=88, method=6)
 if layout == 'wide':
-    for n, q, size in [('keys', 90, None), ('leaf', 86, None), ('art1', 86, (570, 795)), ('art2', 86, (760, 507)), ('spines', 88, (1024, 512)), ('pages', 90, None), ('glaze', 84, None), ('plaster', 80, (512, 512)), ('felt', 80, (256, 256)), ('oak', 82, (1536, 1536)), ('oak-bumps', 80, (768, 768))]:
+    for n, q, size in [('keys', 90, None), ('leaf', 86, None), ('art1', 86, (570, 795)), ('art2', 86, (760, 507)), ('spines', 88, (1024, 512)), ('pages', 90, None), ('glaze', 84, None), ('plaster', 80, (512, 512)), ('felt', 80, (256, 256)), ('oak', 80, (1152, 1152)), ('oak-bumps', 80, (768, 768))]:
         im = Image.open(os.path.join(here, 'tex', n + '.png')).convert('RGB'); (im.resize(size, 1) if size else im).save(os.path.join(out, n + '.webp'), quality=q, method=6)
