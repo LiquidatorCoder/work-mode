@@ -73,13 +73,19 @@ try {
   # Normal programs can only read in Program Files, so they cannot change what runs with admin rights.
   $null = New-Item -ItemType Directory -Force $dir, "$dir\data"
   Copy-Item -Force "$From\WorkModeEngine.exe", "$From\failsafe.ps1", "$From\engine.ini" $dir
+  $pause = (Get-Content "$dir\engine.ini") -contains 'defender_pause=1'
+  # The setting was taken out while Defender is paused: turn it on before the task that watches over it goes.
+  if (-not $pause -and (Test-Path "$dir\data\power.txt")) { $p = Start-Process $engine watch -Wait -PassThru; if ($p.ExitCode) { throw 'Windows Defender could not be turned on again. Turn on real-time protection in Windows Security, then run this again.' } }
 
   $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -Priority 4
   $who = New-ScheduledTaskPrincipal -UserId $me.Name -LogonType S4U -RunLevel Highest
   $tasks = @{ Failsafe = New-ScheduledTaskAction -Execute "$PSHOME\powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$dir\failsafe.ps1`"" }
   foreach ($n in 'On', 'Off', 'Save', 'Full', 'Check') { $tasks[$n] = New-ScheduledTaskAction -Execute $engine -Argument $n.ToLower() }
+  if ($pause) { $tasks['Watch'] = New-ScheduledTaskAction -Execute $engine -Argument 'watch' } else { try { $svc.GetFolder('\WorkMode').DeleteTask('Watch', 0) } catch { } }
   foreach ($n in $tasks.Keys) {
-    $null = Register-ScheduledTask -Force -TaskPath $folder -TaskName $n -Action $tasks[$n] -Principal $who -Settings $settings
+    # Turns Defender on again when Work mode did not get to it: after a crash, a forced sign-out or a restart.
+    $when = if ($n -eq 'Watch') { @{ Trigger = @((New-ScheduledTaskTrigger -AtStartup), (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5))) } } else { @{} }
+    $null = Register-ScheduledTask -Force -TaskPath $folder -TaskName $n -Action $tasks[$n] -Principal $who -Settings $settings @when
     # This user may start the task without being asked, but not change it.
     $svc.GetFolder('\WorkMode').GetTask($n).SetSecurityDescriptor("O:BAG:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;GRGX;;;$User)", 0)
   }
@@ -88,5 +94,9 @@ try {
   if ($stops) { $stops | ForEach-Object { Write-Line $_ } } else { Write-Line '  nothing. No tools were found that it could stop.' }
   $skip = @(Get-Content "$dir\engine.ini" | Where-Object { $_ -match '^defender_skip=.' } | ForEach-Object { ($_ -split '=', 2)[1] -split ';' })
   if ($skip) { Write-Line 'While Work mode or Gaming mode is on, Windows Defender does not scan:'; $skip | ForEach-Object { Write-Line "  $_" } }
+  if ($pause) {
+    Write-Line 'While Work mode is on, Windows Defender does not scan new files anywhere on this PC (defender_pause).'
+    if ((Get-MpComputerStatus -ErrorAction SilentlyContinue).IsTamperProtected) { Write-Line 'Not yet: Tamper Protection is on. Only you can turn it off, in Windows Security.' }
+  }
   exit 0
 } catch { Write-Line "Gaming mode: $($_.Exception.Message)"; exit 1 }

@@ -9,6 +9,10 @@ try {
   $null = $p.Handle
   if ($p.WaitForExit(240000)) { Write-Line "engine off: exit $($p.ExitCode)" } else { Write-Line 'engine off: timeout'; $p.Kill() }
 } catch { Write-Line "engine off failed: $_" }
+# Windows Defender scans new files again, whatever the engine did.
+if ((Select-String -Quiet -Path "$dir\data\power.txt", "$dir\data\power.txt.bak" -Pattern '^paused=1' -ErrorAction SilentlyContinue) -or (Select-String -Quiet -Path "$dir\engine.ini" -Pattern '^defender_pause=1')) {
+  try { Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction Stop; Write-Line 'Windows Defender scans new files' } catch { Write-Line "Windows Defender could not be turned on: $_" }
+}
 $ok = $true
 foreach ($line in Get-Content "$dir\engine.ini") {
   if ($line -notmatch '^(\w+)_task=\s*(\S.*)$') { continue }

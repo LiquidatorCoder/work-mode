@@ -9,7 +9,7 @@ using System.Runtime.InteropServices;
 // this does the part that belongs to the signed-in user: Windows' power mode, the refresh rate of the built-in screen and game launchers.
 static class Saving
 {
-    static DateTime next, checkGpu; static long seen; static bool known; static string message;
+    static DateTime next, checkGpu, checkPause; static long seen; static bool known; static string message;
     // What to tell the user, once each time it changes.
     public static string News() { string m = message; message = null; return m; }
 
@@ -29,7 +29,7 @@ static class Saving
             if (Config.SavePower)
             {
                 bool newSettings = File.Exists(file) && File.GetLastWriteTimeUtc(Config.EngineRoot + "engine.ini") > File.GetLastWriteTimeUtc(file);
-                if (Needed(p, plugged, newSettings, () => GpuCanGo(emulator)) && Games.Running(Games.Roots(Config.GameFolders.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))) == null)
+                if (Needed(p, plugged, newSettings || PauseCanGo(p), () => GpuCanGo(emulator)) && Games.Running(Games.Roots(Config.GameFolders.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))) == null)
                 {
                     next = DateTime.UtcNow.AddMinutes(2);
                     if (!Sched.Exists(@"\WorkMode\Save")) { if (told != "old") message = "To save battery, click Show desktop, right-click the Work mode icon and choose Update Gaming mode."; told = "old"; }
@@ -50,8 +50,9 @@ static class Saving
     static string told = "";
     static void Tell(PowerState p)
     {
-        if (p.Note == told) return; told = p.Note;
+        string now = p.Note + (p.PauseNote == "" ? "" : "|" + p.PauseNote); if (now == told) return; told = now;
         message = p.Note == "" ? "Saving power: the graphics card is off." : "Saving power, but the graphics card stays on: " + p.Note + ".";
+        if (p.PauseNote != "") message += (p.Paused ? " Windows Defender is still paused: " : " Windows Defender was not paused: ") + p.PauseNote + ".";
     }
 
     // Asked once a minute, because looking for the screens takes a moment.
@@ -61,7 +62,15 @@ static class Saving
         return Asus.Get(Asus.GpuOff) == 0 && Gpu.Blocker(emulator()) == "";
     }
 
-    public static void Changed() { next = checkGpu = DateTime.MinValue; told = ""; known = false; } // the switch was clicked: react at once
+    // The engine did not try to pause Defender yet, or Tamper Protection was in the way and is off now. Its own settings count, not config.ini.
+    public static bool PauseWaits(PowerState p, Func<bool> tamper) { return !p.Paused && (p.PauseNote == "" || p.PauseNote == Defender.Tamper && !tamper()); }
+    static bool PauseCanGo(PowerState p)
+    {
+        if (DateTime.UtcNow < checkPause) return false; checkPause = DateTime.UtcNow.AddMinutes(1);
+        try { return File.ReadAllLines(Config.EngineRoot + "engine.ini").Contains("defender_pause=1") && PauseWaits(p, Defender.Protected); } catch (Exception) { return false; }
+    }
+
+    public static void Changed() { next = checkGpu = checkPause = DateTime.MinValue; told = ""; known = false; } // the switch was clicked: react at once
     // Without Work mode nothing would bring the graphics card back for a game.
     public static void Quit() { if (PowerState.Load(Config.DataDir).Mode == PowerState.Work) Sched.Run(@"\WorkMode\Full"); PowerMode.Follow(PowerState.None, PowerState.PluggedNow); Screen_.Slow(false); }
 
@@ -69,7 +78,7 @@ static class Saving
     {
         if (!Config.SavePower) return "Work mode does not save power";
         PowerState p = PowerState.Load(Config.DataDir); if (p.Mode != PowerState.Work) return p.Mode == PowerState.Game ? "Full power" : "Not saving power yet";
-        return "Graphics card: " + (Asus.Get(Asus.GpuOff) == 1 ? "off" : "on" + (p.Note == "" ? "" : ", " + p.Note));
+        return "Graphics card: " + (Asus.Get(Asus.GpuOff) == 1 ? "off" : "on" + (p.Note == "" ? "" : ", " + p.Note)) + (p.Paused ? ". Windows Defender: paused" : "");
     }
 }
 
