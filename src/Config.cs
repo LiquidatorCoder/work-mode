@@ -46,6 +46,7 @@ static class Config
     public static int AutoOffMinutes = 30;
     public static bool SavePower = true; public static string WorkPower = "", BatteryPower = "", GamingPower = "";
     // Folders that Windows Defender skips in Work mode: "auto" stands for the code folders that T3 Code knows, "off" for none.
+    public static bool DefenderPause; // stop scanning new files while Work mode runs. Only on when the user asks for it
     public static string DefenderSkip = "auto"; public static Func<List<string>> CodeFolders = () => new List<string>();
     // Looking through the scheduled tasks takes half a second, so that happens when somebody asks. The dashboard asks early, in the background.
     static Lazy<string> t3Task = new Lazy<string>(() => "");
@@ -53,7 +54,7 @@ static class Config
     // T3 Code is only stopped when a scheduled task can start it again.
     public static bool StopsChats { get { return FoundChats && T3Task != ""; } }
 
-    static readonly string[] Keys = { "hide", "theme", "accent", "background", "text", "t3_data", "t3_port", "browser", "editor", "linux_distro", "ci_user", "emulator_folder", "emulator_task", "avd", "adb_port", "adb_device", "relay_process", "t3_task", "linux_task", "linux_services", "auto_off_minutes", "game_folders", "free_memory", "updates", "save_power", "work_power", "battery_power", "gaming_power", "defender_skip" };
+    static readonly string[] Keys = { "hide", "theme", "accent", "background", "text", "t3_data", "t3_port", "browser", "editor", "linux_distro", "ci_user", "emulator_folder", "emulator_task", "avd", "adb_port", "adb_device", "relay_process", "t3_task", "linux_task", "linux_services", "auto_off_minutes", "game_folders", "free_memory", "updates", "save_power", "work_power", "battery_power", "gaming_power", "defender_skip", "defender_pause" };
     static string Home { get { return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } }
     static string Local { get { return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); } }
 
@@ -82,7 +83,7 @@ static class Config
             SavePower = !get("save_power", "on").Equals("off", StringComparison.OrdinalIgnoreCase);
             Func<string, string> power = key => { string v = get(key, "").ToLowerInvariant(); if (v == "" || v == "silent" || v == "performance" || v == "turbo") return v; Note.Write("config.ini: " + key + " is not known: " + v); return ""; };
             WorkPower = power("work_power"); BatteryPower = power("battery_power"); GamingPower = power("gaming_power");
-            DefenderSkip = get("defender_skip", "auto");
+            DefenderSkip = get("defender_skip", "auto"); DefenderPause = get("defender_pause", "off").Equals("on", StringComparison.OrdinalIgnoreCase);
         });
         Part("apps", () => LoadApps(get));
         Note.Write("found: " + Found());
@@ -209,6 +210,7 @@ static class Config
         if (FoundEmulator) { l.Add("emulator_task=" + EmulatorTask); l.Add("emulator_folder=" + EmulatorRoot); }
         if (WorkPower != "") l.Add("work_power=" + WorkPower); if (BatteryPower != "") l.Add("battery_power=" + BatteryPower); if (GamingPower != "") l.Add("gaming_power=" + GamingPower);
         var skip = SkippedFolders(); if (skip.Count > 0) l.Add("defender_skip=" + string.Join(";", skip));
+        if (DefenderPause) l.Add("defender_pause=1");
         File.WriteAllLines(file, l);
     }
 }

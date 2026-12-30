@@ -165,6 +165,24 @@ static class EngineTest
         Check("a damaged file: the folders are scanned again", Saver.Full() == 0 && now() == @"C:\own");
         EngineConfig.DefenderSkip = new List<string>(); plan = "mine"; fw[Asus.PowerMode] = 1; made = false; on.IntersectWith(new[] { "ArmouryCrateService", "GamingServices", "NVDisplay.ContainerLocalSystem", "Other" }); PowerState.Delete(dir);
 
+        // Pausing Defender.
+        bool scans = true, tamper = false, deaf = false, app = true; int asked = 0; Func<PowerState> st = () => PowerState.Load(dir); Action garbage = () => { foreach (string f in new[] { "", ".bak" }) File.WriteAllText(PowerState.PathOf(dir) + f, "garbage"); };
+        Hw.Scans = () => scans; Hw.TamperProtected = () => tamper; Hw.AppRuns = () => app; Hw.Scan = v => { asked++; if (deaf) throw new Exception("refused"); scans = v; };
+        Saver.Save(); Check("Defender is not paused by itself", scans && asked == 0 && !st().Paused); Saver.Full();
+        EngineConfig.DefenderPause = true; Check("Defender: to do", Saving.PauseWaits(st(), () => false)); Saver.Save(); Check("Defender is paused", !scans && st().Paused && st().PauseNote == "" && !Saving.PauseWaits(st(), () => false));
+        Saver.Save(); Check("pausing twice asks once and stays ours", !scans && asked == 1 && st().Paused); Check("the watch leaves it while Work mode runs", Saver.Watch() == 0 && !scans);
+        Check("quitting: Defender scans again", Saver.Full() == 0 && scans && normal());
+        Saver.Save(); Check("a game: Defender scans again", Saver.Restore(true).Count == 0 && scans && !st().Paused && st().Mode == PowerState.Game); Saver.Save(); Check("and is paused after the game", !scans);
+        app = false; Check("Work mode crashed: Defender scans again", Saver.Watch() == 0 && scans && !st().Paused && st().Mode == PowerState.Work); app = true; Check("and is paused again when it runs", Saving.PauseWaits(st(), () => false)); Saver.Save();
+        p = st(); p.Boot -= 9999; p.Save(dir); Check("after a restart: Defender scans again", !scans && Saver.Watch() == 0 && scans); Saver.Save();
+        app = false; deaf = true; Check("Defender does not come back: reported and kept", Saver.Watch() == 1 && st().Paused && st().PauseNote != "" && Saver.Restore(false).Count == 1 && st().Paused); deaf = false; Check("Defender: the next try works", Saver.Watch() == 0 && scans); app = true; Saver.Save();
+        garbage(); app = false; Check("a damaged file and no Work mode: Defender scans again", Saver.Watch() == 0 && scans); app = true; scans = false; Saver.Save(); Check("a damaged file: still known as paused by us", st().Paused); garbage(); Check("a damaged file: quitting turns Defender on", Saver.Full() == 0 && scans); plan = "mine"; fw[Asus.PowerMode] = 1; made = false; on.IntersectWith(new[] { "ArmouryCrateService", "GamingServices", "NVDisplay.ContainerLocalSystem", "Other" });
+        Saver.Save(); EngineConfig.DefenderPause = false; Check("taken out of the settings: the watch turns Defender on", Saver.Watch() == 0 && scans); EngineConfig.DefenderPause = true; Saver.Save(); EngineConfig.DefenderPause = false; Saver.Save(); Check("taken out of the settings: saving turns Defender on", scans && !st().Paused); EngineConfig.DefenderPause = true; Saver.Full();
+        asked = 0; tamper = true; Saver.Save(); Check("Tamper Protection: not tried, but told", scans && asked == 0 && !st().Paused && st().PauseNote == Defender.Tamper && !Saving.PauseWaits(st(), () => true)); Check("Tamper Protection is off now: to do", Saving.PauseWaits(st(), () => false)); tamper = false; Saver.Full();
+        scans = false; Saver.Save(); Check("Defender was already off: not ours", !st().Paused && !Saving.PauseWaits(st(), () => false)); Check("and stays off", Saver.Full() == 0 && !scans); scans = true;
+        Hw.Scan = v => { if (!v) throw new Exception("refused"); scans = v; }; Saver.Save(); Check("Windows refuses the pause: told, not repeated", scans && !st().Paused && st().PauseNote != "" && !Saving.PauseWaits(st(), () => false)); Saver.Full();
+        EngineConfig.DefenderPause = false; Check("Defender: all undone", scans && normal());
+
         block = "a screen is connected to it"; Saver.Save(); p = PowerState.Load(dir);
         Check("a card in use stays on, the rest is saved", fw[Asus.GpuOff] == 0 && on.Contains("NVDisplay.ContainerLocalSystem") && p.Note == block && fw[Asus.PowerMode] == 2);
         Check("nothing to do while it is in use", !Saving.Needed(p, p.Plugged, false, () => false)); Check("work to do when the screen is gone", Saving.Needed(p, p.Plugged, false, () => true));

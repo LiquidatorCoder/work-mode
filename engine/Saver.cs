@@ -71,6 +71,16 @@ static class Hw
         for (int i = 0; Skipped().Contains(folder, StringComparer.OrdinalIgnoreCase) != on; i++) { if (i == 10) throw new InvalidOperationException("Windows Defender did not change its list"); Thread.Sleep(300); }
     };
 
+    public static Func<bool> Scans = Defender.Scans, TamperProtected = Defender.Protected;
+    // The same as Set-MpPreference -DisableRealtimeMonitoring. Windows can ignore it without an error, so the status tells whether it worked.
+    public static Action<bool> Scan = on =>
+    {
+        using (var c = new ManagementClass(@"root\Microsoft\Windows\Defender", "MSFT_MpPreference", null))
+        using (var p = c.GetMethodParameters("Set")) { p["DisableRealtimeMonitoring"] = !on; using (c.InvokeMethod("Set", p, null)) { } }
+        for (int i = 0; Scans() != on; i++) { if (i == 30) throw new InvalidOperationException("scanning new files is still " + (on ? "off" : "on")); Thread.Sleep(500); }
+    };
+    public static Func<bool> AppRuns = () => EngineConfig.AppRoot != "" && Procs.List().Any(p => p.Path.Equals(EngineConfig.AppRoot + "WorkMode.exe", StringComparison.OrdinalIgnoreCase));
+
     public static Func<string, bool> Runs = name => { using (var s = new ServiceController(name)) try { return s.Status == ServiceControllerStatus.Running; } catch (InvalidOperationException) { return false; } };
     public static Func<string, bool> StartsByItself = name => { using (var s = new ServiceController(name)) try { return s.StartType == ServiceStartMode.Automatic; } catch (InvalidOperationException) { return false; } };
     public static Action<string> Stop = name => { using (var s = new ServiceController(name)) { s.Stop(); s.WaitForStatus(ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(15)); } };
@@ -114,6 +124,39 @@ static class Saver
         }
     }
 
+    // Scanning of new files, off only while Work mode runs and only when the user asked for it (defender_pause).
+    static void Pause(PowerState p)
+    {
+        if (!EngineConfig.DefenderPause) { if (p.Paused) Resume(p); else p.PauseNote = ""; return; } // no longer in the settings
+        p.PauseNote = "";
+        if (!Hw.Scans()) { if (!p.Paused) p.PauseNote = "it was already off"; return; } // turned off by somebody else: not ours to turn on later
+        if (Hw.TamperProtected()) { p.Paused = false; p.PauseNote = Defender.Tamper; Note.Write("Windows Defender is not paused: " + p.PauseNote); return; }
+        p.Paused = true; p.Save(EngineConfig.DataDir); // written down before it is done
+        bool ok = false; Try("pausing Windows Defender", () => { Hw.Scan(false); ok = true; Note.Write("Windows Defender is paused"); });
+        if (!ok && !Resume(p)) return; // half done counts as paused, so it is tried again
+        if (!ok) p.PauseNote = "Windows did not allow it";
+    }
+
+    static bool Resume(PowerState p)
+    {
+        bool ok = false; Try("Windows Defender", () => { Hw.Scan(true); ok = true; Note.Write("Windows Defender scans new files again"); });
+        p.Paused = !ok; p.PauseNote = ok ? "" : "it could not be turned on again"; if (!p.Damaged) p.Save(EngineConfig.DataDir);
+        return ok;
+    }
+
+    // Defender is paused, but Work mode was closed without quitting, crashed, or Windows was restarted.
+    static bool Overdue(PowerState p)
+    {
+        if (p.Damaged) return EngineConfig.DefenderPause && !Hw.AppRuns() && !Hw.Scans();
+        return p.Paused && (!EngineConfig.DefenderPause || p.Mode != PowerState.Work || !p.SameBoot || State.Load(EngineConfig.DataDir).Phase != State.Off || !Hw.AppRuns());
+    }
+    // Every few minutes and when Windows starts.
+    public static int Watch()
+    {
+        if (!Overdue(PowerState.Load(EngineConfig.DataDir))) return 0;
+        return Ops.Locked(90, () => { PowerState p = PowerState.Load(EngineConfig.DataDir); return !Overdue(p) || Resume(p) ? 0 : 1; });
+    }
+
     public static int Save()
     {
         return Ops.Locked(90, () =>
@@ -121,6 +164,7 @@ static class Saver
             if (State.Load(EngineConfig.DataDir).Phase != State.Off) return 0; // Gaming mode won
             PowerState p = PowerState.Load(EngineConfig.DataDir); bool again = p.Mode == PowerState.Work && p.SameBoot;
             Note.Write("=== SAVE POWER (was " + (p.Mode == "" ? "normal" : p.Mode) + ")");
+            if (p.Damaged) p.Paused = EngineConfig.DefenderPause; // cannot be read, so it counts as ours
             if (p.Mode == PowerState.None)
             {
                 string plan = Hw.Plan(); p.Plan = plan == Hw.WorkPlan ? Hw.Balanced : plan; p.Asus = Hw.Get(Asus.PowerMode);
@@ -128,7 +172,7 @@ static class Saver
             p.Mode = PowerState.Work; p.Boot = PowerState.BootNow; p.Plugged = Hw.Plugged(); if (!again) p.GpuFailed = false; p.Save(EngineConfig.DataDir);
 
             foreach (string s in Services) Stop(p, s);
-            Try("Windows Defender", () => SkipFolders(p));
+            Try("Windows Defender", () => SkipFolders(p)); Try("Windows Defender", () => Pause(p));
             Try("power plan", () => { if (!Hw.MakePlan(p.Plan == "" ? Hw.Balanced : p.Plan) || !Hw.UsePlan(Hw.WorkPlan)) Note.Write("the power plan could not be used"); });
             if (p.Asus >= 0) Try("ASUS power mode", () => { if (!Hw.Set(Asus.PowerMode, p.Plugged ? EngineConfig.WorkPower : EngineConfig.BatteryPower)) Note.Write("the ASUS power mode was refused"); });
 
@@ -157,7 +201,8 @@ static class Saver
         if (p.Mode == PowerState.None && !p.Damaged) return problems;
         Note.Write("full power, " + (game ? "for a game" : "as before") + (p.Damaged ? ", the power state file is damaged" : ""));
         // Without a readable list, all folders in the settings count as ours. A game keeps them skipped, so Defender has less to do.
-        if (p.Damaged) p.Skipped = EngineConfig.DefenderSkip.ToList();
+        if (p.Damaged) { p.Skipped = EngineConfig.DefenderSkip.ToList(); p.Paused = EngineConfig.DefenderPause; }
+        if (p.Paused && !Resume(p)) problems.Add("Windows Defender still does not scan new files. Turn on real-time protection in Windows Security"); // also for a game
         if (!game) foreach (string f in p.Skipped.ToList()) if (!Unskip(p, f)) problems.Add("Windows Defender still skips " + f);
         if (Hw.Get(Asus.GpuOff) == 1)
         {
@@ -189,6 +234,7 @@ static class Saver
         PowerState p = PowerState.Load(EngineConfig.DataDir); int off = Hw.Get(Asus.GpuOff); string why = Hw.GpuBlocker();
         return "\r\nTo save power, Work mode stops these services and ON starts them again:\r\n" + string.Concat(Services.Where(s => Hw.Runs(s) || p.Services.Contains(s)).Select(s => "  " + s + (p.Services.Contains(s) ? "  (stopped now)" : "") + "\r\n")) +
             (EngineConfig.DefenderSkip.Count == 0 ? "" : "Windows Defender skips these folders in Work mode and Gaming mode, until you quit Work mode:\r\n" + string.Concat(EngineConfig.DefenderSkip.Select(f => "  " + f + (p.Skipped.Contains(f, StringComparer.OrdinalIgnoreCase) ? "  (skipped now)" : "") + "\r\n"))) +
+            (EngineConfig.DefenderPause ? "Windows Defender does not scan new files in Work mode: " + (p.Paused ? "paused now" : p.PauseNote == "" ? "not paused now" : "not paused, " + p.PauseNote) + "\r\n" : "") +
             "Graphics card: " + (off == 1 ? "off now, ON turns it on" : why == "" ? "Work mode turns it off" : "stays on: " + why) + "\r\n" +
             "Power plan now: " + Hw.Plan() + (Hw.Plan() == Hw.WorkPlan ? " (Work mode)" : "") + ", ASUS power mode now: " + Hw.Get(Asus.PowerMode);
     }

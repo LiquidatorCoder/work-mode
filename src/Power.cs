@@ -18,6 +18,7 @@ class PowerState
     public bool Plugged, GpuFailed, Damaged;
     public List<string> Services = new List<string>(); // stopped by us
     public List<string> Skipped = new List<string>();  // folders that Windows Defender skips because of us
+    public bool Paused; public string PauseNote = "";  // Windows Defender does not scan new files because of us, or why it still does
 
     public static string PathOf(string dir) { return Path.Combine(dir, "power.txt"); }
 
@@ -34,7 +35,7 @@ class PowerState
         foreach (string line in text.Split('\n')) { int i = line.IndexOf('='); if (i > 0) d[line.Substring(0, i)] = line.Substring(i + 1).Trim(); }
         if (!d.ContainsKey("end") || !d.ContainsKey("mode") || d["mode"] != Work && d["mode"] != Game) return null;
         Func<string, string> get = k => { string v; return d.TryGetValue(k, out v) ? v : ""; };
-        var s = new PowerState { Mode = d["mode"], Plan = get("plan"), Note = get("note"), Plugged = get("plugged") == "1", GpuFailed = get("gpu_failed") == "1" };
+        var s = new PowerState { Mode = d["mode"], Plan = get("plan"), Note = get("note"), Plugged = get("plugged") == "1", GpuFailed = get("gpu_failed") == "1", Paused = get("paused") == "1", PauseNote = get("pause_note") };
         if (!int.TryParse(get("asus"), out s.Asus)) s.Asus = -1; long.TryParse(get("boot"), out s.Boot);
         s.Services = get("services").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).ToList();
         s.Skipped = get("skipped").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).ToList(); return s;
@@ -43,7 +44,7 @@ class PowerState
     public void Save(string dir)
     {
         SafeFile.Write(PathOf(dir), "mode=" + Mode + "\r\nplan=" + Plan + "\r\nasus=" + Asus + "\r\nboot=" + Boot + "\r\nplugged=" + (Plugged ? "1" : "0") + "\r\ngpu_failed=" + (GpuFailed ? "1" : "0") +
-            "\r\nservices=" + string.Join(";", Services) + "\r\nskipped=" + string.Join(";", Skipped) + "\r\nnote=" + Note.Replace("\r", "").Replace("\n", " ") + "\r\nend=1\r\n");
+            "\r\nservices=" + string.Join(";", Services) + "\r\nskipped=" + string.Join(";", Skipped) + "\r\npaused=" + (Paused ? "1" : "0") + "\r\npause_note=" + PauseNote + "\r\nnote=" + Note.Replace("\r", "").Replace("\n", " ") + "\r\nend=1\r\n");
     }
     public static void Delete(string dir) { File.Delete(PathOf(dir) + ".bak"); File.Delete(PathOf(dir)); }
 
@@ -52,6 +53,20 @@ class PowerState
     public static long BootNow { get { return (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds - (long)(GetTickCount64() / 1000); } }
     public bool SameBoot { get { return Math.Abs(Boot - BootNow) < 120; } }
     public static bool PluggedNow { get { return SystemInformation.PowerStatus.PowerLineStatus != PowerLineStatus.Offline; } }
+}
+
+// Windows Defender, as far as everybody may look.
+static class Defender
+{
+    public const string Tamper = "Tamper Protection is on";
+    static bool Is(string what)
+    {
+        using (var s = new ManagementObjectSearcher(@"root\Microsoft\Windows\Defender", "SELECT " + what + " FROM MSFT_MpComputerStatus"))
+        using (var r = s.Get()) foreach (ManagementBaseObject o in r) return true.Equals(o[what]);
+        return false;
+    }
+    public static bool Scans() { return Is("RealTimeProtectionEnabled"); }
+    public static bool Protected() { return Is("IsTamperProtected"); }
 }
 
 // The ASUS firmware, through the driver that Armoury Crate also uses. On other PCs every value is -1.

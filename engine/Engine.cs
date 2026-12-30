@@ -9,9 +9,9 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-// WorkModeEngine.exe on | off | save | full | check
+// WorkModeEngine.exe on | off | save | full | watch | check
 // Turns Gaming mode on (stops the coding tools) and off (starts them again). It runs with admin rights, started by the
-// scheduled tasks \WorkMode\On, \Off, \Save, \Full and \Check, so its only settings are in engine.ini, in a folder that only admins can change.
+// scheduled tasks \WorkMode\On, \Off, \Save, \Full, \Watch and \Check, so its only settings are in engine.ini, in a folder that only admins can change.
 static class EngineConfig
 {
     // Fields are writable only so that the tests can point them at dummy tasks and folders. Empty means: not on this PC.
@@ -19,6 +19,7 @@ static class EngineConfig
     public static bool StopLinux;
     public static int WorkPower = 1, BatteryPower = 2, GamingPower = 0; // ASUS power modes: 0 performance, 1 turbo, 2 silent. WorkPower is for plugged in
     public static List<string> DefenderSkip = new List<string>(); // folders that Windows Defender skips in Work mode
+    public static bool DefenderPause; public static string AppRoot = ""; // stop scanning new files in Work mode; the folder of WorkMode.exe
     public static string[] ProtectedRoots = Protected(""); // never killed, even when started by something that is being stopped
     public static string DataDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data");
     public static int StopTimeoutSec = 45, ForceWslAfterSec = 10, StartTimeoutSec = 150;
@@ -34,10 +35,10 @@ static class EngineConfig
     {
         string file = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine.ini");
         if (!File.Exists(file)) throw new FileNotFoundException("engine.ini is missing. Run gaming-mode.ps1 again.");
-        var d = Ini.Read(file, new[] { "keep", "t3_task", "t3_folder", "stop_linux", "linux_distro", "linux_task", "linux_services", "emulator_task", "emulator_folder", "work_power", "battery_power", "gaming_power", "defender_skip" });
+        var d = Ini.Read(file, new[] { "keep", "t3_task", "t3_folder", "stop_linux", "linux_distro", "linux_task", "linux_services", "emulator_task", "emulator_folder", "work_power", "battery_power", "gaming_power", "defender_skip", "defender_pause" });
         Func<string, string> get = k => { string v; return d.TryGetValue(k, out v) ? v : ""; };
         string keep = get("keep"); // Work mode itself: it must live on to show the icon
-        ProtectedRoots = Protected(keep == "" ? "" : keep.TrimEnd('\\') + "\\");
+        AppRoot = keep == "" ? "" : keep.TrimEnd('\\') + "\\"; ProtectedRoots = Protected(AppRoot);
         T3Task = get("t3_task"); T3Root = T3Task == "" ? "" : Ini.SafeRoot(get("t3_folder"));
         EmulatorTask = get("emulator_task"); EmulatorRoot = Ini.SafeRoot(get("emulator_folder"));
         Distro = get("linux_distro"); LinuxServices = get("linux_services");
@@ -45,7 +46,7 @@ static class EngineConfig
         WslTask = StopLinux ? get("linux_task") : "";
         Func<string, int, int> power = (k, none) => { int i = Array.IndexOf(new[] { "performance", "turbo", "silent" }, get(k).ToLowerInvariant()); return i < 0 ? none : i; };
         WorkPower = power("work_power", WorkPower); BatteryPower = power("battery_power", BatteryPower); GamingPower = power("gaming_power", GamingPower);
-        DefenderSkip = Ini.SkipFolders(get("defender_skip"));
+        DefenderSkip = Ini.SkipFolders(get("defender_skip")); DefenderPause = get("defender_pause") == "1";
     }
 }
 
@@ -64,9 +65,9 @@ static class EngineMain
                 File.WriteAllText(Path.Combine(EngineConfig.DataDir, "check.txt"), Ops.Check());
                 return 0;
             }
-            if (cmd != "on" && cmd != "off" && cmd != "save" && cmd != "full") return 2;
+            if (cmd != "on" && cmd != "off" && cmd != "save" && cmd != "full" && cmd != "watch") return 2;
             if (!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)) return 5;
-            return cmd == "on" ? Ops.On() : cmd == "off" ? Ops.Off() : cmd == "save" ? Saver.Save() : Saver.Full();
+            return cmd == "on" ? Ops.On() : cmd == "off" ? Ops.Off() : cmd == "save" ? Saver.Save() : cmd == "watch" ? Saver.Watch() : Saver.Full();
         }
         catch (Exception e)
         {

@@ -95,7 +95,7 @@ If PowerShell says that the file does not exist, run the [install command](#inst
 - **Something did not start again?** Choose **Repair: start all work tools** in the same menu.
 - **Remove it:** run the same command with `-Remove` at the end.
 
-Run the command again after you change a setting for T3 Code, Linux, the emulator, `work_power`, `battery_power`, `gaming_power` or `defender_skip`. If an update changed Gaming mode, the menu shows **Update Gaming mode**.
+Run the command again after you change a setting for T3 Code, Linux, the emulator, `work_power`, `battery_power`, `gaming_power`, `defender_skip` or `defender_pause`. If an update changed Gaming mode, the menu shows **Update Gaming mode**.
 
 ### Saving battery
 
@@ -139,6 +139,20 @@ defender_skip = auto; %USERPROFILE%\.gradle
 ```
 
 Your user folder, Downloads, Desktop, Documents, the main Temp folder and Windows itself are refused.
+
+#### Pausing Defender completely
+
+This is off unless you ask for it. With `defender_pause = on`, Defender stops scanning new files while Work mode runs.
+
+> [!CAUTION]
+> New files and downloads are then not scanned anywhere on the PC. It also needs Tamper Protection off, and that lets any program with admin rights turn Defender off at any time. `defender_skip` is the safer choice.
+
+1. Add `defender_pause = on` to [`config.ini`](#settings) and run the Gaming mode command again.
+2. Turn off **Tamper Protection** yourself in **Windows Security > Virus & threat protection > Manage settings**. While it is on, Work mode tells you that Defender was not paused.
+
+Defender scans again when you quit Work mode, turn on Gaming mode or turn off **Save battery in Work mode**. After a crash or a restart, a scheduled task turns it on again within about 5 minutes. **Repair: start all work tools** does it too. If scanning was already off, Work mode leaves it off.
+
+To stop using it, remove the line, run the Gaming mode command again and turn Tamper Protection back on.
 
 ## Getting memory back
 
@@ -214,6 +228,7 @@ For [Gaming mode](#gaming-mode):
 | `battery_power` | ASUS power mode in Work mode on battery | `silent` |
 | `gaming_power` | ASUS power mode in Gaming mode | `performance` |
 | `defender_skip` | Folders that Windows Defender [skips in Work mode and Gaming mode](#less-work-for-windows-defender), separated by `;`. `auto` is your code, `off` is nothing | `auto` |
+| `defender_pause` | `on` [stops Windows Defender from scanning new files](#pausing-defender-completely) while Work mode runs. Needs Tamper Protection off | `off` |
 
 With `emulator_task`, the installer asks for admin rights once, so that you may start and stop that task. You can also run `allow-emulator-task.ps1` from the same folder later.
 

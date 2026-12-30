@@ -33,6 +33,8 @@ static class ConfigTest
         Config.CodeFolders = () => new List<string> { dir + "code", home, dir + "missing" }; Func<string> skip = () => string.Join("|", Config.SkippedFolders());
         set(""); Config.FoundChats = false; Is("without T3 Code: Defender skips nothing", skip(), ""); Config.FoundChats = true; Is("by itself: the code folders", skip(), dir + "code");
         set("defender_skip = AUTO; " + dir + "emu"); Config.FoundChats = true; Is("the code folders and another one", skip(), dir + "code|" + dir + "emu");
+        set(""); Config.WriteEngineIni(dir + "engine.ini"); Is("pausing Defender is off", Config.DefenderPause || File.ReadAllText(dir + "engine.ini").Contains("defender_pause"), false); set("defender_pause = yes"); Is("pausing Defender: only 'on' counts", Config.DefenderPause, false);
+        set("defender_pause = On"); Config.WriteEngineIni(dir + "engine.ini"); Is("engine.ini: pausing Defender", File.ReadAllLines(dir + "engine.ini").Contains("defender_pause=1"), true);
         set("defender_skip = Off"); Config.FoundChats = true; Is("Defender skips nothing", skip(), ""); Config.CodeFolders = () => new List<string>(); set("");
         set("t3_task=\\t\r\nlinux_task=\\w\r\nlinux_distro=Test-1\r\nlinux_services=ssh; reboot\r\nemulator_folder=" + dir + "emu\r\nemulator_task=\\e"); Config.FoundChats = true; Config.T3Data = dir + "t3\\userdata\\"; Config.WriteEngineIni(dir + "engine.ini");
         string eng = File.ReadAllText(dir + "engine.ini"); Is("engine.ini: tools", eng.Contains("t3_task=\\t\r\nt3_folder=" + dir + "t3\r\n") && eng.Contains("linux_task=\\w") && eng.Contains("emulator_folder=" + dir + "emu\\"), true); Is("engine.ini: unsafe services refused", eng.Contains("reboot"), false);

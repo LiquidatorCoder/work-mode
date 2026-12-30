@@ -6,12 +6,19 @@ function Wait-For($what) { for ($i = 0; $i -lt 120; $i++) { if (& $what) { retur
 function Get-State($line) { try { [IO.File]::ReadAllText("$dir\data\state.txt") -match "(?m)^$line\s*$" } catch { $false } } # not written yet, or being replaced
 function Invoke-Setup { powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$p\gaming-mode.ps1" @args | Out-Host; $LASTEXITCODE }
 $emu = "$env:TEMP\wm-emulator"; $null = New-Item -ItemType Directory -Force $emu, $home_; Copy-Item "$env:WINDIR\System32\PING.EXE" "$emu\adb.exe"
-[IO.File]::WriteAllText("$home_\config.ini", "emulator_folder = $emu`r`nemulator_task = \WMTest-emu`r`ndefender_skip = $emu`r`n")
+[IO.File]::WriteAllText("$home_\config.ini", "emulator_folder = $emu`r`nemulator_task = \WMTest-emu`r`ndefender_skip = $emu`r`ndefender_pause = on`r`n")
 $skips = { (Get-MpPreference).ExclusionPath -contains ((Get-Content "$dir\engine.ini") -match '^defender_skip=' -replace '^defender_skip=')[0] } # $emu can be a short path (RUNNER~1)
 $null = Register-ScheduledTask -Force -TaskName 'WMTest-emu' -Action (New-ScheduledTaskAction -Execute "$emu\adb.exe" -Argument '-n 9999 127.0.0.1')
 $dummy = { @(Get-Process adb -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$emu\adb.exe" }).Count }
 try {
   Assert 'set up' ((Invoke-Setup) -eq 0)
+  # Pausing Defender: its own task, only while the setting is there.
+  $w = Get-ScheduledTask -TaskPath '\WorkMode\' -TaskName Watch -ErrorAction SilentlyContinue; Assert 'Defender is watched' ($w -and @($w.Triggers).Count -eq 2 -and (Get-Content "$dir\engine.ini") -contains 'defender_pause=1')
+  "Defender before: $((Get-MpComputerStatus -ErrorAction SilentlyContinue | Select-Object RealTimeProtectionEnabled, IsTamperProtected | Out-String).Trim())"
+  Start-ScheduledTask -TaskPath '\WorkMode\' -TaskName Save; Assert 'pausing Defender: done, or the reason is known' (Wait-For { try { $t = [IO.File]::ReadAllText("$dir\data\power.txt"); $t -match '(?m)^note=\w' -and $t -match '(?m)^(paused=1|pause_note=\w)' } catch { $false } })
+  Start-ScheduledTask -TaskPath '\WorkMode\' -TaskName Watch; Start-Sleep 2; Assert 'watch: Work mode does not run, so nothing stays paused' (Wait-For { try { [IO.File]::ReadAllText("$dir\data\power.txt") -match '(?m)^paused=0' } catch { $false } })
+  Start-ScheduledTask -TaskPath '\WorkMode\' -TaskName Full; $null = Wait-For { -not (Test-Path "$dir\data\power.txt") }
+  [IO.File]::WriteAllText("$home_\config.ini", "emulator_folder = $emu`r`nemulator_task = \WMTest-emu`r`ndefender_skip = $emu`r`n"); Assert 'set up again without it' ((Invoke-Setup) -eq 0)
   $names = @(Get-ScheduledTask -TaskPath '\WorkMode\' | ForEach-Object TaskName | Sort-Object) -join ' '; Assert "tasks: $names" ($names -eq 'Check Failsafe Full Off On Save')
   Get-Content "$dir\engine.ini"; Assert 'the engine knows the emulator' ((Get-Content "$dir\engine.ini") -contains 'emulator_task=\WMTest-emu')
   Start-ScheduledTask -TaskPath '\WorkMode\' -TaskName Check; Assert 'dry run' (Wait-For { Test-Path "$dir\data\check.txt" })
