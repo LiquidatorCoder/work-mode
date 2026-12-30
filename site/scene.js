@@ -44,7 +44,7 @@ const looks = { // how each material of the model looks
   steel: { color: '#cfd2d8', roughness: .4, metalness: .88 }, keys: { map: 'keys', roughness: .52 }, case: { color: '#f6ecdc', roughness: .36 }, dark: { color: '#141518', roughness: .6 }, felt: { map: 'felt', color: '#285048', roughness: 1 }, white: { color: '#fbf5ec', roughness: .3 },
   leaf: { map: 'leaf', roughness: .3, side: THREE.DoubleSide }, stem: { color: '#5f7038', roughness: .6 }, bud: { color: '#d2552f', roughness: .4 }, glaze: { map: 'glaze', roughness: .24 }, soil: { color: '#33221a', roughness: 1 }, mug: { color: '#14695c', roughness: .14 }, coffee: { color: '#22100a', roughness: .06 },
   book0: { color: '#f2b52c' }, book1: { color: '#1f4fc4' }, book2: { color: '#fbf1e2' }, spine: { map: 'spines', roughness: .55 }, pages: { map: 'pages', roughness: .9 }, cover: { color: '#42171c', roughness: .5 }, cable: { color: '#e4552f', roughness: .6 },
-  lamp: { color: '#f7b416', roughness: .24 }, lampin: { color: '#ffe3b0', emissive: '#ff9d3c', emissiveIntensity: 0, roughness: .5 }, bulb: { color: '#fffaf0', emissive: '#ffd08a', emissiveIntensity: 0, roughness: .2 }, paper: { color: '#f8f0e2', roughness: .9 }, art1: { map: 'art1', roughness: .7 }, art2: { map: 'art2', roughness: .7 }
+  lamp: { color: '#1f6f63', roughness: .24 }, lampin: { color: '#ffe3b0', emissive: '#ff9d3c', emissiveIntensity: 0, roughness: .5 }, bulb: { color: '#fffaf0', emissive: '#ffd08a', emissiveIntensity: 0, roughness: .2 }, paper: { color: '#f8f0e2', roughness: .9 }, art1: { map: 'art1', roughness: .7 }, art2: { map: 'art2', roughness: .7 }
 };
 const images = {}, image = (n, color) => images[n] ??= loadImage(n, color), wallColor = new THREE.Color(), bulbs = [];
 function material(name, day, eve) {
