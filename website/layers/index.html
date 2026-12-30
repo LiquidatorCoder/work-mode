@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work mode, taken apart</title>
+<meta name="description" content="One screen, every part of it useful. Take Work mode apart and see what each piece does.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..115,500..750&display=swap">
+<style>
+:root{color-scheme:light;--g:#00cc6a;--ink:#04190e;--w:#fff}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--g);color:var(--ink);font:500 18px/1.5 Archivo,"Segoe UI",sans-serif;overflow-x:clip}
+::selection{background:var(--ink);color:var(--g)}
+a{color:inherit;text-underline-offset:.22em}
+:focus-visible{outline:3px solid var(--ink);outline-offset:4px;border-radius:4px}
+header{position:absolute;inset:0 0 auto;padding:24px max(4vw,20px);display:flex;gap:28px;align-items:center;z-index:5;font-weight:650}
+header b{margin-right:auto;font-size:20px;display:flex;gap:10px;align-items:center}header a{text-decoration:none}header a:hover{text-decoration:underline}
+h1,h2{font-weight:700;font-stretch:112%;letter-spacing:-.04em;margin:0;text-wrap:balance}
+h1{font-size:clamp(42px,6.4vw,96px);line-height:.94}h2{font-size:clamp(34px,4.4vw,64px);line-height:1}
+/* the stage stays while three screens of scrolling pull the parts away from each other */
+.long{height:460svh;position:relative}
+.stage{position:sticky;top:0;height:100svh;overflow:clip}
+#gl{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:pan-y}#gl:active{cursor:grabbing}
+.intro{position:absolute;left:max(4vw,20px);right:max(4vw,20px);top:max(12svh,92px);display:grid;grid-template-columns:7fr 4fr;gap:5vw;align-items:end;pointer-events:none;will-change:opacity}
+.intro p{margin:0;font-size:20px;text-wrap:pretty}
+.intro a{pointer-events:auto}
+.btn,button{font:inherit;font-weight:700;border:0;border-radius:8px;background:var(--ink);color:#fff;padding:13px 22px;cursor:pointer;text-decoration:none;display:inline-block}.btn:hover,button:hover{background:#0f3d26}
+.intro .btn{margin-top:18px}
+#tags{position:absolute;inset:0;pointer-events:none;list-style:none;margin:0;padding:0}
+#tags li{position:absolute;left:0;top:0;width:250px;opacity:0;will-change:transform,opacity}
+#tags b{display:block;font-size:21px;line-height:1.15;letter-spacing:-.02em;margin-bottom:4px}#tags span{display:block;font-size:16px;line-height:1.4}
+#lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#lines path{fill:none;stroke:#fff;stroke-width:2}#lines circle{fill:#fff;stroke:var(--ink);stroke-width:2}
+.hint{position:absolute;left:0;right:0;bottom:22px;text-align:center;pointer-events:none;font-size:16px;font-weight:650}
+.two{background:#fff;padding:clamp(70px,9vw,140px) max(4vw,20px);display:grid;grid-template-columns:5fr 7fr;gap:50px 6vw}
+.two img{width:100%;height:auto;display:block;border-radius:10px}
+.two p{margin:18px 0 0;max-width:46ch;text-wrap:pretty}
+.two figure{margin:0}figcaption{margin-top:12px;font-size:16px}
+.back{padding:clamp(70px,9vw,140px) max(4vw,20px);display:grid;grid-template-columns:1fr 1fr;gap:50px 6vw}
+.back p{margin:18px 0 0;max-width:48ch}
+.back .big{font-size:clamp(24px,2.6vw,38px);line-height:1.2;letter-spacing:-.025em;font-weight:650;margin:0;max-width:none}.big+.big{margin-top:26px!important}
+#get{background:var(--ink);color:#fff;padding:clamp(70px,9vw,140px) max(4vw,20px) 30px}#get :focus-visible{outline-color:var(--g)}
+.cmd{display:flex;gap:10px;background:#fff;color:var(--ink);border-radius:14px;padding:10px 10px 10px 24px;margin:36px 0 26px;align-items:center}
+.cmd code{flex:1;overflow-x:auto;white-space:nowrap;font:17px/2.6 Consolas,ui-monospace,monospace}.cmd button{background:var(--g);color:var(--ink);flex:none}.cmd button:hover{background:#4fe69b}
+#get p{max-width:60ch}
+footer{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:90px;font-size:16px}footer span{margin-right:auto}
+@media(max-width:860px){header a:not(:last-child){display:none}.intro{grid-template-columns:1fr;gap:16px}.intro p{font-size:18px}.two,.back{grid-template-columns:minmax(0,1fr)}.cmd{flex-direction:column;align-items:stretch;padding:14px}
+#tags li{width:auto;left:20px;right:20px;top:auto;bottom:74px;transform:none!important;background:#fff;border-radius:14px;padding:18px 20px;min-height:128px}#lines{display:none}.long{height:620svh}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(max-width:760px){.cmd code{white-space:normal;overflow-wrap:anywhere;line-height:1.6;padding-block:8px}}
+</style>
+</head>
+<body>
+<header><b><svg width="32" height="28" viewBox="0 0 34 30" aria-hidden="true"><rect width="34" height="30" rx="8" fill="#04190e"/><path d="M8 16h4v7H8zM15 11h4v12h-4zM22 6h4v17h-4z" fill="#00cc6a"/></svg>Work mode</b><a href="#fits">Fits your PC</a><a href="#back">Getting back</a><a href="#get">Install</a></header>
+<main>
+<div class="long" id="long"><div class="stage"><canvas id="gl" aria-hidden="true"></canvas><svg id="lines" aria-hidden="true"></svg>
+<div class="intro" id="intro"><h1>One screen. Every part earns its place.</h1><div><p>Work mode replaces the Windows desktop while you code. The taskbar, Start menu and Explorer close, and this opens.</p><a class="btn" href="#get">Install</a></div></div>
+<ul id="tags"></ul><div class="hint" id="hint">Scroll to take it apart. Drag to turn it.</div></div></div>
+
+<section class="two" id="fits"><div><h2>Pieces you don't use are left out.</h2><p>Work mode looks for T3 Code, WSL and the Android emulator by itself. This is the same screen on a PC without them: the rest takes their place.</p><p>In <b>Customise</b> you turn panels on and off, pick one of six themes, and set your own accent, background and text colours.</p></div><figure><img id="basic" alt="Work mode without T3 Code, Linux and the emulator: open windows on the left, apps using the most memory on the right" width="1920" height="1080"><figcaption>Real screens with sample data.</figcaption></figure></section>
+
+<section class="back" id="back"><h2>It goes back together the way it was.</h2><div><p class="big"><b>Show desktop</b> brings back the taskbar and Start menu.</p><p class="big"><b>Ctrl + Alt + D</b> takes you to Work mode from any app.</p><p>If Work mode crashes or hangs, a separate guard process opens the desktop again.</p><p><b>Gaming mode</b> stops T3 Code, WSL and the emulator so a game can use the whole PC, and starts them again when you are done. It is optional and needs admin rights once.</p></div></section>
+</main>
+<section id="get"><h2>Some assembly required. One line.</h2><div class="cmd"><code id="cmd" tabindex="0">irm https://github.com/LiquidatorCoder/work-mode/releases/latest/download/install.ps1 | iex</code><button data-copy="#cmd">Copy command</button></div><p>Paste it into PowerShell, then open Work mode from the Start menu. You need 64-bit Windows 10 or 11 and no admin rights. The program is not signed, so Windows may warn about it. You can <a href="https://github.com/LiquidatorCoder/work-mode#build-it-yourself">build it yourself</a> instead.</p>
+<footer><span>Free and open source, MIT license.</span><a href="https://github.com/LiquidatorCoder/work-mode">Source on GitHub</a><a href="https://github.com/LiquidatorCoder/work-mode/releases/latest">Latest release</a></footer></section>
+
+<script src="../kit.js"></script><script src="../shots/dark.js"></script><script src="../shots/dark-basic.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+const { damp, clamp, mix, ease, pointer } = WM, V = (x, y, z) => new THREE.Vector3(x, y, z);
+document.getElementById('basic').src = WM.shots['dark-basic'];
+const canvas = document.getElementById('gl'), renderer = WM.renderer(THREE, canvas, { alpha: true }); renderer.shadowMap.enabled = true;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 6, 90); scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .8;
+const key = new THREE.DirectionalLight('#fff', 2.2); key.position.set(-4, 7, 10); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 6; key.shadow.normalBias = .03; Object.assign(key.shadow.camera, { left: -7, right: 7, top: 6, bottom: -6, near: 1, far: 30 }); scene.add(key);
+
+/* Each part is a piece of the real picture: x, y, width, height in its 1920 by 1080 pixels */
+const parts = [
+  { r: [40, 48, 1400, 104], z: .5, y: .75 },
+  { r: [40, 184, 1400, 228], z: 1.5, y: .55, side: -1, at: [0, .45], t: 'CPU, memory and disk', d: 'How busy your PC is, with the last minutes as a line.' },
+  { r: [40, 440, 800, 180], z: 1.7, y: .1, side: -1, at: [0, .5], t: 'Chats', d: 'Your running T3 Code chats, and the one that needs your answer.' },
+  { r: [40, 620, 800, 270], z: 1.25, y: -.35, side: -1, at: [0, .7], t: 'Linux and CI jobs', d: 'Whether WSL is running, its memory, and jobs of your own GitHub Actions runners.' },
+  { r: [860, 440, 580, 184], z: 1.9, y: .2, side: 1, at: [1, .2], t: 'Memory, by app', d: 'Find out which app is eating it.' },
+  { r: [860, 636, 580, 214], z: 2.9, y: -.25, side: 1, at: [1, .5], t: 'Open windows', d: 'Switch to any window, or close it from the list.' },
+  { r: [1480, 48, 400, 868], z: 1.1, y: .1, x: .6, side: 1, at: [1, .16], t: 'Android emulator', d: 'Its live screen, with an on and off switch.' },
+  { r: [40, 956, 1400, 96], z: 1.5, y: -.95, side: -1, at: [0, .5], t: 'App buttons', d: 'Browser, terminal, editor, files, and the way back to your desktop.' },
+  { r: [1494, 962, 374, 86], z: 2.7, y: -.8, x: .6, side: 1, at: [1, .5], t: 'Gaming mode', d: 'Stops your work tools for a game, then starts them again.' }
+];
+const S = 1 / 240, W0 = 1920 * S, H0 = 1080 * S, rig = new THREE.Group(); scene.add(rig);
+const tex = new THREE.TextureLoader().load(WM.shots.dark); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 16;
+const slab = (w, h, r, d) => { const s = new THREE.Shape(), x = -w / 2, y = -h / 2; r = Math.min(r, h / 2.01, w / 2.01); s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.absarc(x + w - r, y + r, r, -Math.PI / 2, 0); s.lineTo(x + w, y + h - r); s.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2); s.lineTo(x + r, y + h); s.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI); s.lineTo(x, y + r); s.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5); return { body: new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: .012, bevelThickness: .012, bevelSegments: 3, curveSegments: 16 }).translate(0, 0, -d - .012), face: new THREE.ShapeGeometry(s, 16) }; };
+const edge = new THREE.MeshStandardMaterial({ color: '#14171b', roughness: .35, metalness: .4 }), white = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .4 });
+const base = slab(W0, H0, .12, .1), bm = new THREE.Mesh(base.body, white); bm.castShadow = bm.receiveShadow = true; rig.add(bm);
+const ghost = new THREE.Mesh(base.face, new THREE.MeshBasicMaterial({ color: '#0a0c0f' })); ghost.position.z = .002; ghost.scale.set(.985, .975, 1); rig.add(ghost);
+for (const p of parts) { const [x, y, w, h] = p.r, g = new THREE.Group(), s = slab(w * S, h * S, .07, .07), uv = s.face.attributes.uv, ps = s.face.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + w / 2 + ps.getX(i) / S) / 1920, 1 - (y + h / 2 - ps.getY(i) / S) / 1080);
+  const b = new THREE.Mesh(s.body, edge), f = new THREE.Mesh(s.face, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); b.castShadow = b.receiveShadow = true; f.position.z = .0145; g.add(b, f); p.home = V((x + w / 2) * S - W0 / 2, H0 / 2 - (y + h / 2) * S, .1); p.g = g; p.b = b; p.f = f; rig.add(g); }
+const tags = document.getElementById('tags'), lines = document.getElementById('lines'), named = parts.filter(p => p.t); tags.innerHTML = named.map(p => `<li><b>${p.t}</b><span>${p.d}</span></li>`).join(''); lines.innerHTML = named.map(() => '<path/><circle r="5"/>').join(''); named.forEach((p, i) => { p.li = tags.children[i]; p.path = lines.children[i * 2]; p.dot = lines.children[i * 2 + 1]; });
+
+let yaw = 0, pitch = 0, dyaw = 0, drag = null, W = 1, H = 1, small = false, ex = 0, pr = 0, zoom = 1, fx = 0, fy = 0; const long = document.getElementById('long'), intro = document.getElementById('intro'), hint = document.getElementById('hint'), v = V();
+canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); }); canvas.addEventListener('pointermove', e => { if (!drag) return; yaw = clamp(yaw + (e.clientX - drag.x) * .005, -1.1, 1.1); if (e.pointerType == 'mouse') pitch = clamp(pitch + (e.clientY - drag.y) * .004, -.6, .6); drag = { x: e.clientX, y: e.clientY }; }); for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, () => drag = null);
+WM.run(renderer, (dt, t) => {
+  const r = long.getBoundingClientRect(); pr = damp(pr, clamp(-r.top / (r.height - innerHeight)), 8, dt);
+  const open = ease((pr - .06) / .3) * (1 - ease((pr - .88) / .12)); ex = open; if (!drag) { yaw = damp(yaw, 0, .8, dt); pitch = damp(pitch, 0, .8, dt); }
+  const away = 1 - ease((pr - .02) / .1); intro.style.opacity = away; intro.style.visibility = away < .02 ? 'hidden' : 'visible'; hint.style.opacity = 1 - ease((pr - .3) / .1);
+  // on a phone the parts come forward one after the other
+  const focus = small && open > .95 ? clamp((pr - .36) / .52, 0, .999) * named.length : -1;
+  const show = ease((pr - .28) / .1) * (1 - ease((pr - .84) / .05));
+  rig.rotation.set(mix(-.5, -.13, ease(pr / .3)) + pitch + pointer.y * -.03, mix(.0, small ? -.42 : -.5, open) + yaw + pointer.x * .06, mix(0, .0, open)); rig.position.set(0, mix(small ? -1.9 : -1.72, small ? .9 : 0, ease(pr / .24)) + Math.sin(t * .7) * .03, 0);
+  // on a phone the picture comes closer to the part that the text is about
+  const fp = focus >= 0 ? named[Math.floor(focus)] : null; zoom = damp(zoom, fp ? Math.min(2.3, 8.2 / (fp.r[2] * S), 6.6 / (fp.r[3] * S)) : 1, 5, dt); v.set(0, 0, 0); if (fp) v.copy(fp.g.position).multiplyScalar(zoom).applyEuler(rig.rotation); fx = damp(fx, -v.x, 5, dt); fy = damp(fy, fp ? 1.4 - rig.position.y - v.y : 0, 5, dt); rig.position.x += fx; rig.position.y += fy;
+  const sc = small ? zoom : mix(.95, .94, open); rig.scale.setScalar(sc);
+  parts.forEach(p => { const on = focus >= 0 && named[Math.floor(focus)] == p; p.k = damp(p.k ?? 0, on ? 1 : 0, 7, dt); p.g.position.set(p.home.x + (p.x || 0) * open * (small ? .3 : .7), p.home.y + p.y * open, p.home.z + p.z * open * (small ? .62 : .95) + p.k * .9); if (focus >= 0 || p.dim) { p.dim = damp(p.dim ?? 0, focus >= 0 && !on ? 1 : 0, 6, dt); p.f.material.color.setScalar(mix(1, .42, p.dim)); if (p.dim < .01 && focus < 0) { p.dim = 0; p.f.material.color.setScalar(1); } } });
+  rig.updateMatrixWorld(); renderer.render(scene, cam);
+  if (small) named.forEach((p, i) => p.li.style.opacity = focus >= 0 && Math.floor(focus) == i ? 1 : 0);
+  else { // labels stand in two columns; a line goes to the part
+    for (const side of [-1, 1]) { const col = named.filter(p => p.side == side).map(p => { const [x, y, w, h] = p.r; v.set((p.at[0] - .5) * w * S, (.5 - p.at[1]) * h * S, .02).applyMatrix4(p.g.matrixWorld).project(cam); p.sx = (v.x + 1) / 2 * W; p.sy = (1 - v.y) / 2 * H; return p; }).sort((a, b) => a.sy - b.sy); const gap = Math.max(118, H * .165), top = (H - gap * (col.length - 1)) / 2 - 16; col.forEach((p, i) => { const lw = Math.min(250, W * .17), x = side < 0 ? Math.max(20, W * .035) : W - Math.max(20, W * .035) - lw, y = top + i * gap; p.li.style.width = lw + 'px'; p.li.style.transform = `translate(${x}px,${y - 12}px)`; p.li.style.opacity = show; const x0 = side < 0 ? x + lw + 8 : x - 12; p.path.setAttribute('d', `M${x0} ${y}H${x0 - side * 22}L${p.sx} ${p.sy}`); p.path.style.opacity = p.dot.style.opacity = show; p.dot.setAttribute('cx', p.sx); p.dot.setAttribute('cy', p.sy); }); }
+  }
+}, (w, h) => { W = w; H = h; small = w <= 860; const a = w / h; cam.aspect = a; cam.position.set(0, 0, small ? Math.max(25, 9.3 / Math.tan(cam.fov * Math.PI / 360) / a / 2) : Math.max(21, 33 / a)); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); }, 2);
+</script>
+</body>
+</html>

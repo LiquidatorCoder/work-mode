@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work mode, on the board</title>
+<meta name="description" content="Everything your PC is doing, on one board. Work mode replaces the Windows desktop while you code.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&family=Barlow:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light;--wall:#1f3fe0;--ink:#fff;--sign:#ffd400;--black:#14151a}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-snap-type:y proximity}
+body{margin:0;background:var(--wall);color:var(--ink);font:500 19px/1.5 Barlow,"Segoe UI",sans-serif;overflow-x:clip}
+::selection{background:var(--sign);color:var(--black)}
+a{color:inherit;text-underline-offset:.25em}
+:focus-visible{outline:3px solid var(--sign);outline-offset:4px}
+header{display:flex;gap:30px;align-items:center;padding:0 max(4vw,20px);position:fixed;inset:0 0 auto;height:64px;z-index:4;background:var(--sign);color:var(--black);font-weight:700}
+header b{margin-right:auto;font-size:21px}header a{text-decoration:none}header a:hover{text-decoration:underline}header :focus-visible{outline-color:var(--black)}
+#gl{position:fixed;top:64px;left:0;width:100%;height:var(--bh);z-index:2;pointer-events:none;background:var(--wall)}
+:root{--bh:min(64vh,46vw)}
+main{padding-top:calc(64px + var(--bh))}
+section{min-height:calc(100svh - 64px - var(--bh) + 26vh);padding:34px max(4vw,20px) 40px;scroll-snap-align:start;scroll-margin-top:calc(64px + var(--bh));display:grid;grid-template-columns:minmax(0,6fr) minmax(0,6fr);gap:20px 5vw;align-content:start}
+h1,h2{font-weight:700;letter-spacing:-.025em;line-height:1.02;margin:0;text-wrap:balance;font-size:clamp(36px,4.3vw,64px)}
+p{margin:0 0 16px;max-width:52ch;text-wrap:pretty}
+.act{display:flex;gap:14px;flex-wrap:wrap;margin-top:22px;align-items:center}
+.btn,button{font:inherit;font-weight:700;border:0;background:var(--sign);color:var(--black);padding:13px 22px;border-radius:4px;cursor:pointer;text-decoration:none}
+.btn:hover,button:hover{background:#ffe45c}.line{background:none;color:#fff;box-shadow:inset 0 0 0 2px #fff}.line:hover{background:#fff;color:var(--wall)}
+form{display:flex;gap:10px;max-width:520px;margin-top:6px}
+label{display:block;font-weight:700;margin-bottom:8px}
+input{font:inherit;flex:1;border:0;border-radius:4px;padding:13px 16px;background:#fff;color:var(--black);text-transform:uppercase}input::placeholder{text-transform:none;color:#5a5e70}
+#get{background:var(--black);position:relative;z-index:3;display:block;padding-block:clamp(70px,9vw,130px) 30px;scroll-margin-top:64px;min-height:calc(100svh - 64px)}
+.cmd{display:flex;gap:10px;margin:36px 0 26px;align-items:stretch}
+.cmd code{flex:1;overflow-x:auto;white-space:nowrap;font:17px/3.2 Consolas,ui-monospace,monospace;background:#fff;color:var(--black);padding:0 20px;border-radius:4px}
+.cmd button{flex:none}
+.need{display:flex;flex-wrap:wrap;gap:6px 40px;margin:0 0 20px;padding:0;list-style:none;font-weight:700}
+footer{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:90px;font-size:16px}footer span{margin-right:auto}
+@media(max-width:760px){header a:not(:last-child){display:none}:root{--bh:min(46vh,96vw)}section{grid-template-columns:minmax(0,1fr);align-content:start;padding-top:22px;min-height:calc(100svh - 64px - var(--bh) + 16vh)}html{scroll-snap-type:none}.cmd{flex-direction:column}body{font-size:18px}form{flex-direction:column}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(max-width:760px){.cmd code{white-space:normal;overflow-wrap:anywhere;line-height:1.6;padding-block:8px}}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<header><b>Work mode</b><a href="#s1">On the board</a><a href="#s5">Getting back</a><a href="#get">Install</a></header>
+<main>
+<section id="s0"><h1>Everything your PC is doing, on one board.</h1><div><p>Work mode replaces the Windows desktop with a single full-screen dashboard while you code. The taskbar, Start menu and Explorer close. Your apps keep running.</p><div class="act"><a class="btn" href="#get">Install</a><button class="line" id="snd" aria-pressed="false">Turn on sound</button></div></div></section>
+<section id="s1"><h2>Know why the fan is loud.</h2><div><p>CPU, memory and disk are always in sight, next to the apps that use the most memory.</p><p>Linux is there too: whether WSL is running and what it costs you.</p></div></section>
+<section id="s2"><h2>See who is waiting for you.</h2><div><p>Work mode lists your running T3 Code chats. When one of them needs your answer, it is marked, so you don't have to look through windows to find it.</p></div></section>
+<section id="s3"><h2>All windows, one list.</h2><div><p>Switch to any open window or close it from the list. Your browser, terminal, editor and files each have a button.</p><p>The Android emulator has its own place, with its live screen and a switch.</p></div></section>
+<section id="s4"><h2>Clear the line for a game.</h2><div><p>Gaming mode stops T3 Code, WSL and the emulator and gives you the normal desktop. One click on the icon next to the clock brings all of it back. So does waiting: 30 minutes after your last Steam or Epic game it switches by itself.</p><p>It is optional and needs admin rights once.</p></div></section>
+<section id="s5"><h2>Always a way back.</h2><div><p><b>Show desktop</b> opens your taskbar and Start menu again. <b>Ctrl + Alt + D</b> takes you to Work mode from any app. If it crashes, a separate guard process opens the desktop.</p></div></section>
+<section id="s6"><h2>Your turn at the board.</h2><div><label for="say">Put something on it</label><form id="f"><input id="say" maxlength="60" autocomplete="off" placeholder="Back at 14:30"><button>Show it</button></form></div></section>
+</main>
+<section id="get"><h2>Now boarding, in PowerShell.</h2>
+<div class="cmd"><code id="cmd" tabindex="0">irm https://github.com/LiquidatorCoder/work-mode/releases/latest/download/install.ps1 | iex</code><button data-copy="#cmd">Copy command</button></div>
+<ul class="need"><li>64-bit Windows 10 or 11</li><li>No admin rights</li><li>Updates itself</li><li>Free, MIT license</li></ul>
+<p>Paste the line and open Work mode from the Start menu. The program is not signed, so Windows may warn about it. If you prefer, <a href="https://github.com/LiquidatorCoder/work-mode#build-it-yourself">build it yourself</a>.</p>
+<footer><span>Sample data is shown on the board. The clock is yours.</span><a href="https://github.com/LiquidatorCoder/work-mode">Source on GitHub</a><a href="https://github.com/LiquidatorCoder/work-mode/releases/latest">Latest release</a></footer></section>
+
+<script src="../kit.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+const { damp, clamp, mix, pointer } = WM, canvas = document.getElementById('gl'), renderer = WM.renderer(THREE, canvas);
+renderer.setClearColor('#1f3fe0');
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, .1, 200);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .7;
+
+/* the letters: one texture, one cell each. ^ is a yellow block, ~ a dot */
+const ABC = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:.,-+%/!?\'"()&~', N = 64, CW = 128, CH = 192, sheet = document.createElement('canvas'); sheet.width = 8 * CW; sheet.height = 8 * CH;
+const atlas = new THREE.CanvasTexture(sheet); atlas.anisotropy = 8; atlas.generateMipmaps = true;
+function letters() { const q = sheet.getContext('2d'); q.fillStyle = '#000'; q.fillRect(0, 0, sheet.width, sheet.height); q.fillStyle = '#fff'; q.textAlign = 'center'; q.textBaseline = 'alphabetic'; q.font = '600 178px "Barlow Condensed","Arial Narrow",sans-serif'; [...ABC].forEach((c, i) => { const x = (i % 8 + .5) * CW, y = Math.floor(i / 8) * CH; if (c == '~') { q.beginPath(); q.arc(x, y + CH / 2, 38, 0, 7); q.fill(); } else { q.save(); q.beginPath(); q.rect(x - CW / 2, y, CW, CH); q.clip(); q.fillText(c, x, y + 158); q.restore(); } }); atlas.needsUpdate = true; }
+letters(); document.fonts?.load('600 60px "Barlow Condensed"').then(letters);
+
+/* what it says in each section, wide and narrow. A # in front of a line makes it yellow. */
+const clock = () => new Date().toTimeString().slice(0, 5), day = () => new Date().toLocaleDateString('en', { weekday: 'long' });
+const wideText = [
+  () => [`${clock()}|${day()}`, '', 'CPU|23%', 'Memory|9.0 of 16.0 GB', 'Disk|214 GB free', '#Chats|1 needs you', 'Desktop|Put away'],
+  () => ['Using the most memory', '', 'Edge|2.1 GB', 'VS Code|1.3 GB', 'Node.js|954 MB', 'Linux|750 MB', 'CPU, 16 threads|23%'],
+  () => ['3 chats', '', '#~ Add dark mode', '#|Needs you', '~ Fix search|34 min', '~ Write tests|Queued', ''],
+  () => ['Open windows', '', 'shop-app|VS Code', 'Pull requests|Browser', 'npm run dev|Terminal', 'Design notes|Notepad', 'Emulator|Off'],
+  () => ['#Gaming mode|On', '', 'T3 Code|Stopped', 'Linux|Stopped', 'Emulator|Stopped', '', 'Your game|Departed'],
+  () => ['To the desktop', 'Show desktop|One click', '', 'To work mode', 'Any app|Ctrl + Alt + D', '', '#Guard|On duty'],
+  () => ['', '', '     This is yours.', '      Type below.', '', '', '']
+];
+const slimText = [
+  () => [`${clock()}|${day().slice(0, 9)}`, 'CPU|23%', 'Memory|9.0 GB', 'Disk|214 GB', '#1 needs you', 'Desktop|Away'],
+  () => ['Most memory', 'Edge|2.1 GB', 'VS Code|1.3 GB', 'Node.js|954 MB', 'Linux|750 MB', 'CPU|23%'],
+  () => ['3 chats', '#~ Dark mode', '#|Needs you', '~ Search|34 min', '~ Tests|Queued', ''],
+  () => ['Open windows', 'shop-app', 'Pull requests', 'npm run dev', 'Design notes', 'Emulator|Off'],
+  () => ['#Gaming mode|On', 'T3 Code|Stop', 'Linux|Stop', 'Emulator|Stop', '', 'Game|Departed'],
+  () => ['Show desktop', '|One click', 'Work mode', '|Ctrl+Alt+D', '', '#Guard|On duty'],
+  () => ['', '', ' This is yours.', '  Type below.', '', '']
+];
+// "left|right" puts the second part at the right edge
+const fit = l => { const [a, b] = l.split('|'); return b == null ? a : a + ' '.repeat(Math.max(1, COLS + (a[0] == '#' ? 1 : 0) - a.length - b.length)) + b; };
+let COLS = 0, ROWS = 0, cells = [], board = null, words = null, own = null;
+const flapW = .92, flapH = 1.42;
+function material(kind) { // kind 0: still halves, 1: the falling flap
+  return new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { map: { value: atlas } }, vertexShader: `
+    attribute vec4 g;varying vec2 u;varying float ch,hot,lit,back;uniform float dummy;
+    void main(){u=uv;vec3 p=position;float a=g.z*3.14159;hot=g.w;lit=1.;back=0.;
+    ${kind ? `p.y=abs(p.y);u=vec2(uv.x,.5+uv.y*.5);float y=p.y;p.y=y*cos(a);p.z=y*sin(a)+.02;ch=g.x;if(a>1.5708){ch=g.y;u=vec2(uv.x,.5-uv.y*.5);back=1.;}lit=.42+.58*abs(cos(a))+.25*sin(a)*(a<1.57?1.:-.6);if(g.z<=0.||g.z>=1.)p*=0.;`
+      : `bool top=position.y>0.;ch=u.y>.5?g.y:g.x;lit=1.;`}
+    gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(p,1.);}`,
+    fragmentShader: `uniform sampler2D map;varying vec2 u;varying float ch,hot,lit,back;
+    void main(){float c=floor(ch+.5);vec2 cell=vec2(mod(c,8.),7.-floor(c/8.));vec2 q=(cell+vec2(clamp(u.x,.01,.99),u.y))/8.;float t=texture2D(map,q).r;
+    vec3 card=mix(vec3(.030,.032,.040),vec3(.058,.061,.072),u.y);card*=1.-.6*smoothstep(.022,.004,abs(u.y-.5));card+=.05*smoothstep(.012,.0,abs(u.y-.485));
+    vec2 e=min(u,1.-u);card*=.6+.4*smoothstep(0.,.04,min(e.x,e.y));
+    vec3 ink=mix(vec3(.93,.94,.95),vec3(1.,.62,0.),step(.5,hot));
+    vec3 k=mix(card,ink*(u.y>.5?1.:.93),t*(1.-smoothstep(.012,.004,abs(u.y-.5))))*lit;gl_FragColor=vec4(k,1.);
+    #include <colorspace_fragment>
+    }` });
+}
+function build(cols, rows) {
+  if (board) scene.remove(board); COLS = cols; ROWS = rows; cells = []; board = new THREE.Group(); scene.add(board);
+  const W = cols + 1.2, H = rows * 1.56 + 1.1, dark = new THREE.MeshStandardMaterial({ color: '#23252d', roughness: .38, metalness: .5 }), deep = new THREE.MeshStandardMaterial({ color: '#07080a', roughness: .8 }), rim = new THREE.MeshStandardMaterial({ color: '#ffd400', roughness: .4 });
+  const b = (w, h, d, x, y, z, m, r = .1) => { const o = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 4, r), m); o.position.set(x, y, z); board.add(o); };
+  b(W, H, 1, 0, 0, -.72, deep); for (const s of [-1, 1]) { b(W + .5, .5, 1.5, 0, s * H / 2, -.45, dark); b(.5, H, 1.5, s * W / 2, 0, -.45, dark); } b(W + .5, .16, 1.54, 0, -H / 2 - .33, -.45, rim, .05);
+  for (const s of [-1, 1]) b(.3, 9, .3, s * W * .32, H / 2 + 4.6, -.7, dark);
+  const n = cols * rows, still = new THREE.InstancedMesh(new THREE.PlaneGeometry(flapW, flapH, 1, 2), material(0), n), flap = new THREE.InstancedMesh(new THREE.PlaneGeometry(flapW, flapH / 2, 1, 1).translate(0, flapH / 4, 0), material(1), n), g = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage), m = new THREE.Matrix4();
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const i = r * cols + c; m.setPosition(c - (cols - 1) / 2, ((rows - 1) / 2 - r) * 1.56, 0); still.setMatrixAt(i, m); flap.setMatrixAt(i, m); cells.push({ now: 0, to: 0, next: 0, hot: 0, p: 0, wait: 0, left: 0 }); }
+  for (const o of [still, flap]) { o.geometry.setAttribute('g', g); o.frustumCulled = false; board.add(o); } board.userData = { g, W, H };
+  show(true);
+}
+let shown = '', chapter = 0;
+function show(force) {
+  const lines = own && chapter == 6 ? own : (COLS > 20 ? wideText : slimText)[chapter]().map(fit), key = lines.join('|'); if (!force && key == shown) return; shown = key;
+  for (let r = 0; r < ROWS; r++) { let s = (lines[r] || '').toUpperCase(), hot = s[0] == '#'; if (hot) s = s.slice(1); for (let c = 0; c < COLS; c++) { const o = cells[r * COLS + c], k = Math.max(0, ABC.indexOf(s[c] || ' ')); o.goal = k; o.wantHot = hot ? 1 : 0; if (o.now != k || o.p > 0) { o.left = 3 + (c * 7 + r * 5) % 5; o.wait = o.p > 0 ? 0 : c * .022 + r * .05; } else o.hot = o.wantHot; } }
+}
+/* a short click of filtered noise, only after the visitor asks for sound */
+let ac = null, buf = null, due = 0; const snd = document.getElementById('snd');
+snd.onclick = () => { if (!ac) { ac = new AudioContext(); buf = ac.createBuffer(1, 900, ac.sampleRate); const d = buf.getChannelData(0); for (let i = 0; i < 900; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / 90); snd.setAttribute('aria-pressed', true); } else { const on = ac.state == 'running'; on ? ac.suspend() : ac.resume(); snd.setAttribute('aria-pressed', !on); } snd.textContent = snd.getAttribute('aria-pressed') == 'true' ? 'Turn off sound' : 'Turn on sound'; if (snd.getAttribute('aria-pressed') == 'true') for (const o of cells) if (o.goal) { o.left = 4; o.wait = Math.random() * .3; } };
+const click = v => { if (!ac || ac.state != 'running' || ac.currentTime < due) return; due = ac.currentTime + .016; const s = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1700 + Math.random() * 1600; g.gain.value = v; s.buffer = buf; s.connect(f).connect(g).connect(ac.destination); s.start(); };
+
+document.getElementById('f').onsubmit = e => { e.preventDefault(); const t = document.getElementById('say').value.trim(); if (!t) return; const out = ['']; let line = ''; for (let w of t.split(/\s+/)) { while (w.length > COLS - 2) { if (line) { out.push(line); line = ''; } out.push(w.slice(0, COLS - 2)); w = w.slice(COLS - 2); } if ((line + ' ' + w).trim().length > COLS - 2) { out.push(line); line = w; } else line = (line + ' ' + w).trim(); } out.push(line); const body = out.slice(1, ROWS + 1).map(l => ' '.repeat(Math.floor((COLS - l.length) / 2)) + l), top = Math.floor((ROWS - body.length) / 2); own = [...Array(top).fill(''), ...body]; while (own.length < ROWS) own.push(''); show(true); };
+
+const secs = [...document.querySelectorAll('main section')]; let rx = 0, ry = 0;
+WM.run(renderer, (dt, t) => {
+  const line = canvas.getBoundingClientRect().bottom + 120; let k = 0; secs.forEach((s, i) => { if (s.getBoundingClientRect().top < line) k = i; }); chapter = k; show();
+  let flips = 0; const g = board.userData.g;
+  cells.forEach((o, i) => {
+    if (o.wait > 0) o.wait -= dt;
+    else if (o.p > 0 || o.left > 0 || o.now != o.goal) {
+      if (WM.reduced) { o.now = o.next = o.goal; o.left = 0; o.p = 0; o.hot = o.wantHot; }
+      else { if (o.p == 0) { o.left = Math.max(0, o.left - 1); o.next = o.left <= 0 ? o.goal : 1 + (o.goal + 26 - o.left * 3 + 52) % 26; if (o.left < 3) o.hot = o.wantHot; } o.p += dt * (o.left ? 15 : 9); if (o.p >= 1) { o.p = 0; o.now = o.next; flips++; } }
+    }
+    const e = o.p * o.p * (o.p > .8 ? 1 : 1); g.setXYZW(i, o.now, o.p > 0 ? o.next : o.now, clamp(e), o.hot);
+  });
+  g.needsUpdate = true; if (flips) click(Math.min(.5, .1 + flips * .02));
+  ry = damp(ry, pointer.x * .1, 3, dt); rx = damp(rx, -pointer.y * .035 + .015, 3, dt); board.rotation.set(rx, ry, 0); renderer.render(scene, cam);
+}, (w, h) => {
+  const slim = w < 760; if (slim ? COLS != 15 : COLS != 24) slim ? build(15, 6) : build(24, 7);
+  const { W, H } = board.userData, a = w / h; cam.aspect = a; const tan = Math.tan(cam.fov * Math.PI / 360), d = Math.max((H + 1.7) / 2 / tan, (W + 1.4) / 2 / tan / a) + .6; cam.position.set(0, 0, d); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); board.position.y = -.05;
+});
+</script>
+</body>
+</html>

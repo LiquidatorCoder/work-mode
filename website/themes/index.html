@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work mode, six looks</title>
+<meta name="description" content="One calm screen in place of the Windows desktop, in six themes and any colour you like.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;800;900&display=swap">
+<style>
+@property --bg{syntax:"<color>";inherits:true;initial-value:#00cc6a}@property --ink{syntax:"<color>";inherits:true;initial-value:#04190e}
+:root{color-scheme:light;--bg:#00cc6a;--ink:#04190e;transition:--bg .7s,--ink .7s}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:600 18px/1.55 "Red Hat Display","Segoe UI",sans-serif;overflow-x:clip}
+::selection{background:var(--ink);color:var(--bg)}
+a{color:inherit;text-underline-offset:.22em}
+:focus-visible{outline:3px solid var(--ink);outline-offset:4px;border-radius:6px}
+#gl{position:fixed;inset:0;width:100%;height:100vh;height:100lvh;z-index:1;touch-action:pan-y;cursor:grab}#gl:active{cursor:grabbing}
+header{position:absolute;inset:0 0 auto;padding:24px max(4vw,20px);display:flex;gap:28px;align-items:center;z-index:4;font-weight:800}
+header b{margin-right:auto;font-size:20px;font-weight:900}header a{text-decoration:none}header a:hover{text-decoration:underline}
+main{position:relative;z-index:2;pointer-events:none}main a,main button,main code,main p,main h1,main h2,main dl{pointer-events:auto}
+h1,h2{font-weight:900;letter-spacing:-.04em;margin:0;text-wrap:balance}
+h1{font-size:clamp(38px,4.6vw,70px);line-height:.98}h2{font-size:clamp(34px,4.2vw,62px);line-height:1}
+p{margin:16px 0 0;text-wrap:pretty}
+section{padding:0 max(4vw,20px)}
+.hero{height:100svh;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr;gap:0 30px;align-items:end;padding-top:max(10.5svh,84px);padding-bottom:30px}
+.hero h1{grid-column:1/-1;text-align:center}.hero p{max-width:30ch}
+.ctl{display:flex;flex-direction:column;gap:12px;align-items:flex-end}
+.pick{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+button,.btn{font:inherit;font-weight:800;border:0;border-radius:99px;background:var(--ink);color:var(--bg);padding:12px 22px;cursor:pointer;text-decoration:none;display:inline-block;transition:background .7s,color .7s}
+button:hover,.btn:hover{text-decoration:underline;text-underline-offset:.25em}
+.pick button{width:56px;height:44px;padding:0;border-radius:12px;position:relative;background:var(--b);border:2px solid var(--ink);overflow:hidden}
+.pick button i{position:absolute;left:9px;right:9px;bottom:9px;height:6px;border-radius:9px;background:var(--a)}.pick button[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:3px}
+.pick button span{position:absolute;opacity:0}
+.half{min-height:130svh;display:flex;align-items:center}.half>div{width:min(100%,420px);background:var(--bg);border-radius:26px;padding:28px 30px;transition:background .7s;box-shadow:0 0 0 2px var(--ink)}
+.half.r{justify-content:flex-end}
+.conf{display:block;margin-top:22px;background:var(--ink);color:var(--bg);border-radius:14px;padding:16px 20px;font:600 16px/1.7 Consolas,ui-monospace,monospace;white-space:pre-wrap;transition:background .7s,color .7s}
+dl{margin:22px 0 0}dt{font-weight:900;font-size:21px;letter-spacing:-.02em;line-height:1.2}dd{margin:2px 0 14px}
+#get{position:relative;z-index:3;background:var(--ink);color:var(--bg);padding-block:clamp(70px,9vw,130px) 30px;transition:background .7s,color .7s}
+#get :focus-visible{outline-color:var(--bg)}
+.cmd{display:flex;gap:10px;background:var(--bg);color:var(--ink);border-radius:22px;padding:10px 10px 10px 24px;margin:36px 0 24px;align-items:center;transition:background .7s,color .7s}
+.cmd code{flex:1;overflow-x:auto;white-space:nowrap;font:600 17px/2.6 Consolas,ui-monospace,monospace}.cmd button{flex:none;border-radius:14px}
+#get p{max-width:60ch}
+footer{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:90px;font-size:16px}footer span{margin-right:auto}
+.pin .half>div{position:fixed;top:50%;translate:0 -50%;left:max(4vw,20px)}.pin .half.r>div{left:auto;right:max(4vw,20px)}
+@media(max-width:760px),(max-aspect-ratio:1/1){.pin .half>div,.pin .half.r>div{top:auto;translate:none;bottom:16px;left:16px;right:16px}header a:not(:last-child){display:none}.hero{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr auto;padding-top:92px}.hero h1{text-align:left}.hero p{align-self:start;max-width:none}.ctl{align-items:flex-start}.pick{justify-content:flex-start;flex-wrap:nowrap}.pick button{width:46px}.half{align-items:flex-end;min-height:150svh;padding-bottom:26svh}.half>div{background:var(--bg);border-radius:22px;padding:22px;width:auto;box-shadow:0 0 0 2px var(--ink)}.cmd{flex-direction:column;align-items:stretch;padding:14px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}:root,*{transition:none!important}}
+@media(max-width:760px),(max-aspect-ratio:1/1){.cmd code{white-space:normal;overflow-wrap:anywhere;line-height:1.6;padding-block:8px}}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<header><b>Work mode</b><a href="#own">Your colours</a><a href="#on">What's on it</a><a href="#get">Install</a></header>
+<main>
+<section class="hero"><h1>Your desktop, in something calmer.</h1><p>Work mode covers the Windows desktop with one full-screen dashboard while you code. Pick a theme, or drag them round.</p><div class="ctl"><div class="pick" id="pick" role="group" aria-label="Theme"></div><button id="cust" aria-pressed="false">Open Customise</button></div></section>
+<section class="half" id="own"><div><h2>Then make it yours.</h2><p>Set your own accent, background and text colours, and turn off the panels you don't look at. Changes show at once. Text that would be hard to read on your background is corrected for you.</p><code class="conf" id="conf">; config.ini
+theme = dark</code></div></section>
+<section class="half r" id="on"><div><h2>What it wears is up to you. What it shows is this.</h2><dl><dt>Your PC</dt><dd>CPU, memory, disk, and the apps that use the most.</dd><dt>Your chats</dt><dd>Running T3 Code chats, and which need your answer.</dd><dt>Your windows</dt><dd>Switch to one or close it.</dd><dt>Your other machines</dt><dd>Linux in WSL, and the Android emulator's live screen.</dd></dl></div></section>
+<section class="half" id="out"><div><h2>Easy to take off.</h2><p><b>Show desktop</b> brings back the taskbar and Start menu. <b>Ctrl + Alt + D</b> takes you to Work mode from any app. If it crashes, a guard process opens the desktop.</p><p><b>Gaming mode</b> stops T3 Code, WSL and the emulator for a game and starts them again after. It is optional and needs admin rights once.</p></div></section>
+</main>
+<section id="get"><h2>One size fits Windows 10 and 11.</h2><div class="cmd"><code id="cmd" tabindex="0">irm https://github.com/LiquidatorCoder/work-mode/releases/latest/download/install.ps1 | iex</code><button data-copy="#cmd">Copy command</button></div><p>Paste it into PowerShell, then open Work mode from the Start menu. It needs 64-bit Windows and no admin rights. The program is not signed, so Windows may warn about it.</p>
+<footer><span>Free and open source, MIT license. Real screens with sample data.</span><a href="https://github.com/LiquidatorCoder/work-mode">Source on GitHub</a><a href="https://github.com/LiquidatorCoder/work-mode/releases/latest">Latest release</a></footer></section>
+
+<script src="../kit.js"></script>
+<script src="../shots/dark.js"></script><script src="../shots/black.js"></script><script src="../shots/midnight.js"></script><script src="../shots/plum.js"></script><script src="../shots/light.js"></script><script src="../shots/paper.js"></script>
+<script src="../shots/dark-custom.js"></script><script src="../shots/black-custom.js"></script><script src="../shots/midnight-custom.js"></script><script src="../shots/plum-custom.js"></script><script src="../shots/light-custom.js"></script><script src="../shots/paper-custom.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+const { damp, clamp, mix, ease, pointer } = WM, V = (x, y, z) => new THREE.Vector3(x, y, z), canvas = document.getElementById('gl'), renderer = WM.renderer(THREE, canvas, { alpha: true });
+renderer.shadowMap.enabled = true;
+/* page colours: the accent of a dark theme fills the page, a light theme brings its own background */
+const T = [
+  { id: 'dark', name: 'Dark', b: '#0d0f12', a: '#00cc6a', page: '#00cc6a', ink: '#04190e', floor: '#00b45d' },
+  { id: 'light', name: 'Light', b: '#f6f7f9', a: '#008446', page: '#f6f7f9', ink: '#101418', floor: '#e2e6ea' },
+  { id: 'midnight', name: 'Midnight', b: '#0d1324', a: '#5ca0ff', page: '#5ca0ff', ink: '#050f26', floor: '#478cee' },
+  { id: 'paper', name: 'Paper', b: '#f3ede2', a: '#0d7670', page: '#f0e2c6', ink: '#2b1f10', floor: '#e0cda6' },
+  { id: 'plum', name: 'Plum', b: '#19101f', a: '#b48cff', page: '#b48cff', ink: '#1b0a2b', floor: '#a077f0' },
+  { id: 'black', name: 'Black', b: '#000000', a: '#2dc8be', page: '#2dc8be', ink: '#031b1a', floor: '#22b3a9' }];
+const N = T.length, scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, 1, .1, 80); scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .85;
+const key = new THREE.DirectionalLight('#fff', 2); key.position.set(-4, 9, 9); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 7; key.shadow.normalBias = .03; Object.assign(key.shadow.camera, { left: -8, right: 8, top: 7, bottom: -7, near: 1, far: 30 }); scene.add(key);
+const loader = new THREE.TextureLoader(), get = n => { const t = loader.load(WM.shots[n], () => renderer.initTexture(t)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t; };
+const R = 3.65, SW = 4, SH = 2.25, ring = new THREE.Group(); scene.add(ring);
+const plate = new THREE.MeshStandardMaterial({ color: T[0].floor, roughness: .35 }), disc = new THREE.Mesh(new THREE.CylinderGeometry(R + 1.05, R + 1.05, .22, 120), plate); disc.position.y = -.11; disc.receiveShadow = true; scene.add(disc);
+const lip = new THREE.Mesh(new THREE.TorusGeometry(R + 1.05, .035, 12, 160), new THREE.MeshStandardMaterial({ color: '#fff', roughness: .3 })); lip.rotation.x = Math.PI / 2; scene.add(lip);
+const metal = new THREE.MeshStandardMaterial({ color: '#d5d8dc', roughness: .28, metalness: .85 }), face = () => new THREE.ShaderMaterial({ uniforms: { a: { value: null }, b: { value: null }, k: { value: 0 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `uniform sampler2D a,b;uniform float k;varying vec2 u;void main(){vec3 c=texture2D(a,u).rgb;float e=.75;if(u.x>1.-.25*k||k>.999)c=texture2D(b,vec2(k>.999?u.x:u.x-.25*(1.-k),u.y)).rgb;gl_FragColor=vec4(c,1.);
+#include <colorspace_fragment>
+}` });
+const dark = new THREE.MeshStandardMaterial({ color: '#17191d', roughness: .7 }), sets = T.map((t, i) => { const g = new THREE.Group(), a = i / N * Math.PI * 2; g.position.set(Math.sin(a) * R, 0, Math.cos(a) * R); g.rotation.y = a; const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+  const shell = new THREE.MeshStandardMaterial({ color: '#3a3e46', roughness: .4, metalness: .1 }); add(new RoundedBoxGeometry(SW + .11, SH + .11, .1, 5, .045), shell, 0, 1.72, -.055); add(new RoundedBoxGeometry(.34, 1.3, .08, 4, .03), metal, 0, .7, -.2); add(new RoundedBoxGeometry(1.3, .045, .72, 4, .02), metal, 0, .022, -.1); add(new RoundedBoxGeometry(2.5, 1.35, .2, 6, .09), shell, 0, 1.66, -.17); for (let v = 0; v < 9; v++) add(new RoundedBoxGeometry(.05, .3, .02, 2, .009), dark, -.6 + v * .15, 2.12, -.272); [.12, .2, .28].forEach((h, v) => add(new RoundedBoxGeometry(.075, h, .02, 2, .009), new THREE.MeshStandardMaterial({ color: t.a, roughness: .4 }), .11 - v * .11, 1.42 + h / 2, -.272)); const m = face(); m.uniforms.a.value = get(t.id); m.uniforms.b.value = get(t.id + '-custom'); const s = new THREE.Mesh(new THREE.PlaneGeometry(SW, SH), m); s.position.set(0, 1.72, .002); g.add(s); ring.add(g); return { g, m, k: 0 }; });
+
+let turn = 0, spin = 0, drag = null, vel = 0, cur = -1, custom = false, ch = 0, W = 1, H = 1, small = false, held = 0; const root = document.documentElement, pick = document.getElementById('pick'), cust = document.getElementById('cust'), conf = document.getElementById('conf');
+pick.innerHTML = T.map((t, i) => `<button style="--b:${t.b};--a:${t.a}" data-i="${i}" aria-pressed="false" title="${t.name}"><span>${t.name}</span><i></i></button>`).join('');
+const near = i => { const now = -turn / (Math.PI * 2) * N; let d = ((i - now) % N + N) % N; if (d > N / 2) d -= N; return -(now + d) / N * Math.PI * 2; };
+function choose(i) { if (i == cur) return; cur = i; const t = T[i]; root.style.setProperty('--bg', t.page); root.style.setProperty('--ink', t.ink); conf.textContent = `; config.ini\ntheme = ${t.id}`; [...pick.children].forEach((b, k) => b.setAttribute('aria-pressed', k == i)); }
+pick.onclick = e => { const b = e.target.closest('button'); if (b) { spin = near(+b.dataset.i); held = 99; } };
+cust.onclick = () => { custom = !custom; cust.setAttribute('aria-pressed', custom); cust.textContent = custom ? 'Close Customise' : 'Open Customise'; };
+addEventListener('keydown', e => { if (e.target.tagName == 'CODE') return; if (e.key == 'ArrowRight') { spin = near((cur + 1) % N); held = 99; } if (e.key == 'ArrowLeft') { spin = near((cur + N - 1) % N); held = 99; } });
+canvas.addEventListener('pointerdown', e => { drag = e.clientX; vel = 0; held = 99; canvas.setPointerCapture(e.pointerId); }); canvas.addEventListener('pointermove', e => { if (drag == null) return; const d = (e.clientX - drag) / W * (small ? 3.2 : 2.6); spin += d; vel = d; drag = e.clientX; }); for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, () => { if (drag == null) return; drag = null; const s = Math.PI * 2 / N; spin = Math.round((spin + vel * 6) / s) * s; });
+choose(0);
+// camera for each section: distance, height, height of what it looks at, side, how far Customise is open
+const stops = [[15, 3.1, 1.42, 0, 0, 0], [7, 2.15, 1.72, .08, 1, 1.05], [16, 7.4, .6, -.17, 0, 0], [11.6, 2.5, 1.55, .2, 0, 0]], secs = [...document.querySelectorAll('main section')], pin = WM.pin(secs), heroUi = document.querySelectorAll('.hero p,.ctl'), floor = new THREE.Color(T[0].floor);
+WM.run(renderer, (dt, t) => {
+  ch = damp(ch, WM.chapter(secs), 6, dt); const i = Math.min(stops.length - 2, Math.floor(ch)), f = ch - i, n = k => mix(stops[i][k], stops[i + 1][k], f);
+  pin(ch); for (const e of heroUi) { const o = clamp(1 - ch * 5); e.style.opacity = o; e.style.visibility = o < .02 ? 'hidden' : 'visible'; }
+  // it turns to the next theme by itself until somebody touches it
+  held += dt; if (!WM.reduced && drag == null && ch < .1 && held > 4.2 && held < 50) { held = 0; spin -= Math.PI * 2 / N; }
+  turn = damp(turn, spin, drag == null ? 5 : 20, dt); ring.rotation.y = turn; choose(((Math.round(-turn / (Math.PI * 2) * N) % N) + N) % N);
+  floor.set(T[cur].floor); plate.color.lerp(floor, WM.reduced ? 1 : 1 - Math.exp(-5 * dt));
+  sets.forEach((s, k) => { const want = k == cur ? Math.max(custom ? 1 : 0, n(4) > .5 ? 1 : 0) : 0; s.k = damp(s.k, want, 7, dt); s.m.uniforms.k.value = s.k > .996 ? 1 : ease(s.k); });
+  const d = n(0) * (small ? 1.36 : Math.max(1, 1.5 / (W / H))) + (small ? .8 : 0), px = pointer.x * .5; cam.position.set(n(5) + px, n(1) + pointer.y * .15, R + d - 3.65 + (i == 0 ? 0 : 0)); cam.lookAt(n(5) + px * .2, n(2), mix(0, R, clamp((14 - n(0)) / 6))); cam.setViewOffset(W, H, small ? 0 : -n(3) * W, H * (small ? mix(-.03, .13, clamp(ch)) : .0 * clamp(1 - ch)), W, H);
+  renderer.render(scene, cam);
+}, (w, h) => { W = w; H = h; small = w < 760 || w <= h; cam.aspect = w / h; cam.updateProjectionMatrix(); }, 2);
+</script>
+</body>
+</html>

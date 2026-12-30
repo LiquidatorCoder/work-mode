@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work mode, in three inks</title>
+<meta name="description" content="Less desktop, more work. Work mode replaces the Windows desktop with one calm screen while you code.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@125,850&family=Familjen+Grotesk:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light;--paper:#fdfdf9;--ink:#1a1530;--pink:#ff48b0;--blue:#1667e0;--yellow:#ffe500}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:500 19px/1.5 "Familjen Grotesk","Segoe UI",sans-serif;overflow-x:clip}
+::selection{background:var(--yellow)}
+a{color:inherit;text-underline-offset:.22em;text-decoration-thickness:2px}
+:focus-visible{outline:3px solid var(--blue);outline-offset:4px}
+#gl{position:fixed;inset:0;width:100%;height:100vh;height:100lvh;z-index:1;mix-blend-mode:multiply;pointer-events:none}
+section>*{position:relative;z-index:2}
+header{position:absolute;inset:0 0 auto;padding:26px max(4vw,20px);display:flex;gap:30px;align-items:center;z-index:2;font-weight:700}
+header b{margin-right:auto;font-size:21px}header a{text-decoration:none}header a:hover{text-decoration:underline}
+h1,h2{font-family:Anybody,"Arial Black",sans-serif;font-stretch:125%;font-weight:850;letter-spacing:-.035em;line-height:.92;margin:0;text-wrap:balance}
+h1{font-size:clamp(44px,6.5vw,92px)}h2{font-size:clamp(34px,4.3vw,62px)}
+section{min-height:96svh;padding:0 max(4vw,20px);display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+section>*{max-width:min(100%,46vw)}
+section p{margin:22px 0 0;max-width:min(100%,31em);text-wrap:pretty}
+.hero{min-height:100svh;padding-top:80px}.hero h1{max-width:56vw}.hero p{font-size:22px;max-width:26em}
+.r{align-items:flex-end}.r>*{width:40vw}
+.act{display:flex;flex-wrap:wrap;gap:18px 30px;align-items:center;margin-top:30px}
+.btn,button{font:inherit;font-weight:700;background:var(--ink);color:#fff;border:0;padding:15px 28px;cursor:pointer;text-decoration:none}
+.btn:hover,button:hover{background:var(--blue)}
+.dots{display:flex;align-items:center;gap:14px;font-weight:700}
+input[type=range]{appearance:none;width:170px;height:44px;background:none;margin:0;cursor:pointer}
+input::-webkit-slider-runnable-track{height:4px;background:var(--ink)}input::-moz-range-track{height:4px;background:var(--ink)}
+input::-webkit-slider-thumb{appearance:none;width:26px;height:26px;border-radius:50%;background:var(--pink);border:4px solid var(--ink);margin-top:-11px}input::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--pink);border:4px solid var(--ink)}
+#s1,#s5{background:var(--yellow)}#s2{background:#ff9ed3}#s4{background:#9fd0ff}#s6{background:#ff9ed3}
+#get{background:var(--ink);color:#fff;z-index:2;position:relative;min-height:92svh;padding-block:90px 30px;justify-content:flex-start;align-items:stretch}
+#get>*{max-width:none}#get :focus-visible{outline-color:var(--yellow)}#get ::selection{color:var(--ink)}#get h2{font-size:clamp(40px,7.1vw,96px)}
+.cmd{display:flex;margin:44px 0 6px;background:var(--paper);color:var(--ink)}.cmd button{background:var(--yellow);color:var(--ink)}.cmd button:hover{background:var(--pink)}
+.cmd code{flex:1;overflow-x:auto;white-space:nowrap;font:18px/64px Consolas,ui-monospace,monospace;padding:0 22px}
+#get p{max-width:36em}
+footer{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:auto;padding-top:70px;font-size:17px}footer span{margin-right:auto}
+@media(max-width:760px),(max-aspect-ratio:1/1){header a:not(:last-child){display:none}section>*,.hero h1,.r>*{max-width:none;width:auto}h1{font-size:40px}section{min-height:125svh;justify-content:flex-start;padding-top:14svh}.hero{min-height:112svh;padding-top:96px}.dots{display:none}.hero p{font-size:19px}.r{align-items:flex-start}#get{padding-top:80px;min-height:0}.cmd{flex-direction:column}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(max-width:760px),(max-aspect-ratio:1/1){.cmd code{white-space:normal;overflow-wrap:anywhere;line-height:1.6;padding-block:8px}}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<header><b>Work mode</b><a href="#s1">What it shows</a><a href="#s5">Gaming mode</a><a href="#get">Install</a></header>
+<main>
+<section class="hero"><h1>Less desktop. More work.</h1><p>Work mode closes the Windows taskbar, Start menu and Explorer, and puts one calm screen in their place while you code.</p><div class="act"><a class="btn" href="#get">Install</a><label class="dots">Dot size <input type="range" id="dot" min="5" max="26" value="7"></label></div></section>
+<section class="r" id="s1"><h2>How hard is it working?</h2><p>CPU, memory and disk in large numbers, and a list of the apps that use the most memory. If WSL is running, you see how much it takes.</p></section>
+<section id="s2"><h2>Who needs an answer?</h2><p>All your running T3 Code chats, with the one that is waiting for you marked. The rest can go on without you.</p></section>
+<section class="r"><h2>Where was that window?</h2><p>In the list, with all the others. Switch to it or close it. Your browser, terminal, editor and files are one button away.</p></section>
+<section id="s4"><h2>How does it look on a phone?</h2><p>The Android emulator has its own place on the screen, live, with a switch to turn it on and off. No emulator? Then that part is left out.</p></section>
+<section class="r" id="s5"><h2>Done for today? Play.</h2><p>Gaming mode stops T3 Code, WSL and the emulator, so the game gets their memory and processor time. Click the icon next to the clock and everything starts again.</p><p>It is optional and needs admin rights once.</p></section>
+<section id="s6"><h2>And the way out?</h2><p>Press <b>Show desktop</b>. Your taskbar and Start menu come back. <b>Ctrl + Alt + D</b> returns you to Work mode from any app.</p><p>If Work mode crashes, a separate guard process opens the desktop for you.</p></section>
+</main>
+<section id="get"><h2>One line in PowerShell.</h2><div class="cmd"><code id="cmd" tabindex="0">irm https://github.com/LiquidatorCoder/work-mode/releases/latest/download/install.ps1 | iex</code><button data-copy="#cmd">Copy command</button></div><p>Then open Work mode from the Start menu. You need 64-bit Windows 10 or 11, and no admin rights. The program is not signed, so Windows may warn about it. You can <a href="https://github.com/LiquidatorCoder/work-mode#build-it-yourself">build it yourself</a> instead.</p>
+<footer><span>Free and open source, MIT license.</span><a href="https://github.com/LiquidatorCoder/work-mode">Source on GitHub</a><a href="https://github.com/LiquidatorCoder/work-mode/releases/latest">Latest release</a></footer></section>
+
+<script src="../kit.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+const { damp, clamp, mix, pointer } = WM, canvas = document.getElementById('gl'), renderer = WM.renderer(THREE, canvas, { antialias: false });
+renderer.shadowMap.enabled = true;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, .1, 100); scene.background = new THREE.Color('#fff');
+const key = new THREE.DirectionalLight('#fff', 2.9); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.normalBias = .04; Object.assign(key.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 30 }); scene.add(key, key.target, new THREE.HemisphereLight('#fff', '#7a5cff', 1.15));
+
+/* Each colour is a mix of the three inks: no blue is yellow and pink, and so on. */
+const mats = {}, M = c => mats[c] ??= new THREE.MeshLambertMaterial({ color: c });
+const PINK = '#ff62b8', BLUE = '#3f8dff', YEL = '#ffe92e', WHITE = '#ffffff', DARK = '#33205e', RED = '#ff5a4a', GREEN = '#3ecb6c';
+const box = (w, h, d, r = .08) => new RoundedBoxGeometry(w, h, d, 4, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
+const add = (g, geo, c, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, M(c)); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+const G = () => new THREE.Group();
+const win = (c, body = WHITE) => { const g = G(); add(g, box(2.6, 1.9, .22), body); add(g, box(2.6, .46, .27), c, 0, .73); for (let i = 0; i < 3; i++) add(g, new THREE.SphereGeometry(.09, 14, 10), WHITE, .62 + i * .28, .73, .14); add(g, box(1.7, .16, .1, .04), DARK, -.28, .2, .12); add(g, box(1.2, .16, .1, .04), DARK, -.53, -.16, .12); add(g, box(1.9, .16, .1, .04), DARK, -.18, -.52, .12); return g; };
+const objs = [
+  () => { const g = G(), parts = []; const cs = [PINK, BLUE, RED, GREEN, BLUE, PINK]; let s = 3; const r = () => (s = s * 16807 % 2147483647) / 2147483647; for (let i = 0; i < 10; i++) { let m; if (i % 3 == 0) { m = win(cs[i % 6]); m.scale.setScalar(.86); } else { m = G(); i % 3 == 1 ? (add(m, box(1.15, .85, .16), YEL, 0, 0, 0), add(m, box(.5, .24, .16), YEL, -.3, .46, 0), add(m, box(1.15, .7, .1), RED, 0, -.06, .13)) : (add(m, box(.85, 1.1, .1), i % 2 ? WHITE : PINK), add(m, box(.55, .1, .06, .03), DARK, 0, .2, .07), add(m, box(.55, .1, .06, .03), DARK, 0, -.05, .07)); } if (i % 3) m.scale.setScalar(1.4); g.add(m); parts.push({ m, a: i / 10 * 6.283 * 2.62, y: (i / 9 - .5) * 4.5, r: .95 + (i / 9) * 1.1, s: r() * 6 }); }
+    g.userData.tick = t => parts.forEach(p => { const a = p.a - t * .42; p.m.position.set(Math.cos(a) * p.r, p.y + Math.sin(t + p.s) * .08, Math.sin(a) * p.r); p.m.rotation.set(Math.sin(p.s + t * .5) * .28, Math.sin(p.s * 2 + t * .4) * .6, Math.cos(p.s + t * .4) * .38); }); return g; },
+  () => { const g = G(); [[.9, BLUE], [2.1, PINK], [1.35, YEL], [3.3, RED]].forEach(([h, c], i) => { const m = add(g, box(.95, 1, .95, .1), c, -1.75 + i * 1.17, 0, 0); m.userData = { h, i }; }); add(g, box(5.2, .3, 1.7, .12), DARK, 0, -1.75, 0); g.userData.tick = t => g.children.forEach(m => { if (m.userData.h) { const h = m.userData.h + Math.sin(t * 1.4 + m.userData.i * 2) * .28; m.scale.y = h; m.position.y = -1.6 + h / 2; } }); return g; },
+  () => { const g = G(), b = (c, w, h, x, y, z, dots) => { const k = G(); add(k, box(w, h, .8, .36), c); add(k, new THREE.ConeGeometry(.4, .95, 24), c, -w * .27, -h / 2 - .22, 0, Math.PI, 0, -.4); for (let i = 0; i < 3; i++) add(k, new THREE.SphereGeometry(.2, 20, 14), dots, -.62 + i * .62, 0, .4); k.position.set(x, y, z); g.add(k); return k; }; const a = b(BLUE, 3.4, 1.9, -.5, 1.05, 0, WHITE), c = b(YEL, 2.7, 1.5, .85, -1.15, .7, DARK); const dot = add(a, new THREE.SphereGeometry(.52, 30, 22), PINK, 1.6, .9, .2); g.userData.tick = t => { dot.scale.setScalar(1 + Math.max(0, Math.sin(t * 3)) * .16); c.position.y = -1.15 + Math.sin(t * 1.2) * .1; }; return g; },
+  () => { const g = G(); [[PINK, 0], [YEL, 1], [BLUE, 2]].forEach(([c, i]) => { const w = win(c); w.scale.setScalar(1.12); w.position.set(-1 + i * .95, .85 - i * .8, -1 + i * .95); g.add(w); }); g.rotation.x = .1; return g; },
+  () => { const g = G(); add(g, box(2.2, 4.3, .42, .3), DARK); add(g, box(1.94, 4, .1, .18), PINK, 0, 0, .2); add(g, box(1.5, 1.15, .14, .1), YEL, 0, 1.05, .25); for (let i = 0; i < 6; i++) add(g, box(.42, .42, .14, .12), i % 2 ? BLUE : WHITE, -.54 + i % 3 * .54, -.1 - Math.floor(i / 3) * .62, .25); add(g, box(.8, .12, .1, .05), WHITE, 0, -1.65, .25); return g; },
+  () => { const g = G(); add(g, box(4, 1.9, .95, .46), PINK, 0, .15); for (const s of [-1, 1]) add(g, new THREE.CapsuleGeometry(.58, 1.3, 10, 28), PINK, s * 1.72, -.5, .1, .1, 0, s * .34); add(g, box(1.05, .34, .3), DARK, -1.12, .38, .46); add(g, box(.34, 1.05, .3), DARK, -1.12, .38, .46); [[0, .36, YEL], [.36, 0, BLUE], [0, -.36, WHITE], [-.36, 0, RED]].forEach(([x, y, c]) => add(g, new THREE.SphereGeometry(.2, 22, 16), c, 1.12 + x, .38 + y, .5)); for (const s of [-1, 1]) add(g, new THREE.CylinderGeometry(.36, .36, .5, 30), BLUE, s * .5, -.32, .5, Math.PI / 2); g.userData.tick = t => g.position.y = g.userData.y + Math.sin(t * 1.6) * .12; return g; },
+  () => { const g = G(); for (const s of [-1, 1]) add(g, box(.36, 4.3, .6), DARK, s * 1.35, 0); add(g, box(3.06, .36, .6), DARK, 0, 2.1); add(g, box(2.4, 4, .1), YEL, 0, 0, -.35); const h = G(); h.position.set(-1.16, 0, .1); add(h, box(2.3, 3.9, .18), BLUE, 1.15, 0); add(h, new THREE.SphereGeometry(.17, 20, 14), PINK, 2, -.1, .2); g.add(h); g.userData.tick = t => h.rotation.y = -1.05 - Math.sin(t * .8) * .22; return g; }
+].map(f => { const g = f(); scene.add(g); return g; });
+
+/* print: scene to a picture, then three inks as dots at three angles */
+const rt = new THREE.WebGLRenderTarget(4, 4, { samples: 2, type: THREE.HalfFloatType });
+const press = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, uniforms: { map: { value: rt.texture }, res: { value: new THREE.Vector2() }, cell: { value: 7 }, off: { value: new THREE.Vector2() }, roll: { value: 0 } },
+  vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader: `uniform sampler2D map;uniform vec2 res,off;uniform float cell,roll;
+  float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+  float ink(vec2 f,float a,int ch,vec2 o){float c=cos(a),s=sin(a);mat2 R=mat2(c,s,-s,c);vec2 g=R*(f+vec2(0.,roll))/cell;vec2 id=floor(g);float best=0.;
+    // dots can grow past their own cell, so look at the neighbours too
+    for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 q=id+vec2(x,y)+.5;vec2 p=q*cell*R-vec2(0.,roll);vec3 t=pow(clamp(texture2D(map,(p+o)/res).rgb,0.,1.),vec3(.4545));float v=1.-(ch==0?t.r:ch==1?t.g:t.b);v=clamp(v*1.08-.03,0.,1.);float r=sqrt(v)*.735;float d=length(g-q);best=max(best,smoothstep(r+.7/cell,r-.7/cell,d)*step(.012,v));}
+    return best;}
+  void main(){vec2 f=gl_FragCoord.xy;float g=h1(floor(f/1.5));
+    float c=ink(f,1.309,0,off),m=ink(f,.2618,1,-off),y=ink(f,0.,2,vec2(off.y,-off.x));
+    vec3 k=vec3(.992,.992,.976);k*=mix(vec3(1.),vec3(1.,.90,.02),y*(.94+.06*g));k*=mix(vec3(1.),vec3(1.,.27,.68),m*(.90+.10*g));k*=mix(vec3(1.),vec3(.07,.40,.88),c*(.90+.10*g));
+    gl_FragColor=vec4(k,1.);}` }));
+press.frustumCulled = false; const pressScene = new THREE.Scene(); pressScene.add(press); const flatCam = new THREE.Camera();
+const dot = document.getElementById('dot'), secs = [...document.querySelectorAll('main section')];
+let ch = 0, small = false, half = 3, ry = 0, rx = 0, cell = 26;
+WM.run(renderer, (dt, t) => {
+  ch = WM.chapter(secs, 0); const step = half * 2 * (small ? 1.22 : .97);
+  ry = damp(ry, pointer.x * .5, 3, dt); rx = damp(rx, -pointer.y * .22, 3, dt); cell = damp(cell, +dot.value, 3, dt);
+  objs.forEach((g, i) => { const d = i - ch; g.visible = Math.abs(d) < 1.15; if (!g.visible) return; g.userData.y = -d * step + (small ? (i ? -half * .3 : -half * .46) : -.05); const side = i % 2 ? -1 : 1; g.position.set(small ? 0 : side * half * cam.aspect * (i ? .46 : .57), g.userData.y, 0); g.rotation.y = -side * .32 + ry + d * .8; g.rotation.x = .12 + rx; g.scale.setScalar(small ? i ? .52 : .46 : i ? .96 : .92); g.userData.tick?.(t); });
+  key.position.set(-4, 7, 9);
+  renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.setRenderTarget(null);
+  const u = press.material.uniforms, r = renderer.getPixelRatio(); u.cell.value = cell * r * (small ? .72 : 1); u.off.value.set(2 + pointer.x * 5, 1.4 + pointer.y * 4).multiplyScalar(r); u.roll.value = -scrollY * r;
+  renderer.render(pressScene, flatCam);
+}, (w, h) => {
+  small = w < 760 || w <= h; cam.aspect = w / h; cam.position.set(0, 0, 15); cam.updateProjectionMatrix(); half = Math.tan(cam.fov * Math.PI / 360) * 15;
+  const r = renderer.getPixelRatio(); rt.setSize(Math.round(w * r / 2), Math.round(h * r / 2)); press.material.uniforms.res.value.set(w * r, h * r);
+}, 2);
+</script>
+</body>
+</html>

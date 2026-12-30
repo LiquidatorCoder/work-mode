@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work mode, now showing</title>
+<meta name="description" content="Your PC on the big screen. Work mode is a full-screen dashboard that replaces the Windows desktop while you code.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Cabin:wght@500;700&display=swap">
+<style>
+:root{color-scheme:dark;--night:#08202f;--cream:#fff1d6;--red:#e8412f;--gold:#ffc24a}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;background:var(--night)}
+body{margin:0;color:#fff;font:500 19px/1.5 Cabin,"Segoe UI",sans-serif;overflow-x:clip}
+::selection{background:var(--gold);color:var(--night)}
+a{color:inherit;text-underline-offset:.22em}
+:focus-visible{outline:3px solid var(--gold);outline-offset:4px;border-radius:4px}
+#gl{position:fixed;inset:0;width:100%;height:100vh;height:100lvh;z-index:-1}
+header{position:absolute;inset:0 0 auto;padding:22px max(4vw,20px);display:flex;gap:28px;align-items:center;z-index:2;font-weight:700}
+header b{margin-right:auto;font:400 20px Bungee,sans-serif}header a{text-decoration:none}header a:hover{text-decoration:underline}
+h1,h2{font-family:Bungee,Impact,sans-serif;font-weight:400;margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(36px,4.9vw,76px);line-height:1}h2{font-size:clamp(24px,2.3vw,36px);line-height:1.1}
+p{margin:10px 0 0;text-wrap:pretty}
+.hero{height:125svh;padding:max(11svh,88px) max(4vw,20px) 0}.hero>div{max-width:min(100%,43vw)}.hero p{max-width:36ch;font-size:21px;margin-top:16px}
+.btn,button{font:inherit;font-weight:700;border:0;border-radius:6px;background:var(--red);color:#fff;padding:13px 26px;cursor:pointer;text-decoration:none;display:inline-block}.btn{background:var(--gold);color:var(--night);margin-top:22px}.btn:hover,button:hover{background:#ffd98c;color:var(--night)}
+/* lines at the foot of the picture, like subtitles */
+.sub{height:150svh;display:flex;align-items:flex-end;justify-content:center;padding:0 20px 31svh}
+.sub>div{width:min(100%,760px);background:#04121bf2;padding:20px 30px 24px;text-align:center;border-radius:6px}
+#get{background:var(--red);color:#fff;padding:clamp(70px,9vw,130px) max(4vw,20px) 30px;border-top:14px solid var(--cream)}
+#get h2{font-size:clamp(34px,4.9vw,76px)}#get :focus-visible{outline-color:#fff}
+.cmd{display:flex;gap:10px;background:var(--cream);color:var(--night);border-radius:8px;padding:10px 10px 10px 24px;margin:36px 0 24px;align-items:center}
+.cmd code{flex:1;overflow-x:auto;white-space:nowrap;font:17px/2.6 Consolas,ui-monospace,monospace}.cmd button{flex:none;background:var(--night)}.cmd button:hover{background:#12425e;color:#fff}
+#get p{max-width:60ch}
+footer{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:90px;font-size:16px}footer span{margin-right:auto}
+.pin .sub>div{position:fixed;bottom:4svh;left:50%;translate:-50% 0;width:min(100% - 32px,760px)}
+@media(max-width:760px),(max-aspect-ratio:1/1){.pin .sub>div{bottom:16px}header a:not(:last-child){display:none}.hero>div{max-width:none}.hero p{font-size:19px}.sub>div{padding:18px 20px 20px}.sub{padding-bottom:29svh}.cmd{flex-direction:column;align-items:stretch;padding:14px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(max-width:760px),(max-aspect-ratio:1/1){.cmd code{white-space:normal;overflow-wrap:anywhere;line-height:1.6;padding-block:8px}}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<header><b>Work mode</b><a href="#s1">The feature</a><a href="#s4">Intermission</a><a href="#get">Install</a></header>
+<main>
+<section class="hero"><div><h1>Your PC, on the big screen.</h1><p>Work mode replaces the Windows desktop with one full-screen dashboard while you code. Lights down, no distractions.</p><a class="btn" href="#get">Install</a></div></section>
+<section class="sub" id="s1"><div><h2>The whole story in one picture</h2><p>CPU, memory and disk, the apps that use the most memory, and every open window to switch to or close.</p></div></section>
+<section class="sub"><div><h2>One chat needs your answer</h2><p>Your running T3 Code chats are in the credits, with the ones that wait for you marked. Linux jobs and the Android emulator play supporting roles.</p></div></section>
+<section class="sub"><div><h2>You are the director</h2><p>In Customise you turn panels on and off, choose one of six themes and set your own colours. What your PC doesn't have is left out by itself.</p></div></section>
+<section class="sub" id="s4"><div><h2>Intermission: Gaming mode</h2><p>It stops T3 Code, WSL and the emulator so a game gets the whole PC. One click on the icon next to the clock and the show goes on. Optional, needs admin rights once.</p></div></section>
+<section class="sub"><div><h2>The exit is always lit</h2><p><b>Show desktop</b> brings back the taskbar and Start menu. <b>Ctrl + Alt + D</b> returns you to your seat from any app. If Work mode crashes, a guard process opens the desktop.</p></div></section>
+</main>
+<section id="get"><h2>Admission is free.</h2><div class="cmd"><code id="cmd" tabindex="0">irm https://github.com/LiquidatorCoder/work-mode/releases/latest/download/install.ps1 | iex</code><button data-copy="#cmd">Copy command</button></div><p>Paste it into PowerShell, then open Work mode from the Start menu. It needs 64-bit Windows 10 or 11 and no admin rights. The program is not signed, so Windows may warn about it.</p>
+<footer><span>Open source, MIT license. Real screens with sample data.</span><a href="https://github.com/LiquidatorCoder/work-mode">Source on GitHub</a><a href="https://github.com/LiquidatorCoder/work-mode/releases/latest">Latest release</a></footer></section>
+
+<script src="../kit.js"></script><script src="../shots/dark.js"></script><script src="../shots/dark-custom.js"></script><script src="../shots/midnight.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+const { damp, clamp, mix, ease, pointer } = WM, V = (x, y, z) => new THREE.Vector3(x, y, z), canvas = document.getElementById('gl'), renderer = WM.renderer(THREE, canvas); RectAreaLightUniformsLib.init(); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(34, 1, .3, 400); scene.fog = new THREE.Fog('#c9705a', 60, 230); scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture; scene.environmentIntensity = .14;
+let seed = 3; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, std = (c, r = .7, m = 0, o) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...o }), glow = (c, k = 2) => new THREE.MeshStandardMaterial({ color: '#000', emissive: c, emissiveIntensity: k }), add = (p, g, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); p.add(o); return o; }, box = (w, h, d, r = .06) => new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
+
+/* dusk */
+const sky = add(scene, new THREE.SphereGeometry(300, 40, 30), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { t: { value: 0 } }, vertexShader: 'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec3 p;uniform float t;float h(vec3 q){q=fract(q*.3183+.1);q*=17.;return fract(q.x*q.y*q.z*(q.x+q.y+q.z));}
+void main(){float y=p.y;vec3 c=mix(vec3(1.,.42,.20),vec3(.93,.23,.24),smoothstep(-.02,.09,y));c=mix(c,vec3(.23,.17,.33),smoothstep(.06,.24,y));c=mix(c,vec3(.018,.085,.15),smoothstep(.2,.52,y));c=mix(c,vec3(.006,.03,.07),smoothstep(.5,1.,y));float band=sin(y*62.+sin(p.x*5.)*1.6+p.x*7.)*.5+.5;c+=vec3(.5,.13,.05)*smoothstep(.72,1.,band)*smoothstep(.0,.05,y)*smoothstep(.2,.07,y)*.55;
+vec3 g=p*170.;vec3 i=floor(g);float s=h(i);float d=length(fract(g)-.5);c+=smoothstep(.985,1.,s)*smoothstep(.42,.0,d)*smoothstep(.16,.45,y)*(.65+.35*sin(t*2.+s*900.))*vec3(1.,.95,.85)*1.4;gl_FragColor=vec4(c,1.);
+#include <colorspace_fragment>
+}` })); sky.material.toneMapped = false;
+/* hills, trees, field */
+for (const [z, h, c, k] of [[-150, 26, '#5a2b3a', .021], [-105, 15, '#2c2030', .036], [-78, 8, '#141a26', .06]]) { const s = new THREE.Shape(); s.moveTo(-260, -8); for (let x = -260; x <= 260; x += 4) s.lineTo(x, h * (.45 + .3 * Math.sin(x * k + z) + .18 * Math.sin(x * k * 2.7 + 1) + (z == -78 ? rnd() * .22 : 0))); s.lineTo(260, -8); add(scene, new THREE.ShapeGeometry(s), new THREE.MeshBasicMaterial({ color: c, fog: false }), 0, 0, z); }
+const field = document.createElement('canvas'); field.width = field.height = 1024; { const q = field.getContext('2d'); q.fillStyle = '#3d4a35'; q.fillRect(0, 0, 1024, 1024); for (let i = 0; i < 26000; i++) { q.fillStyle = `rgba(${rnd() < .5 ? '20,30,22' : '122,128,84'},${rnd() * .3})`; q.fillRect(rnd() * 1024, rnd() * 1024, 1 + rnd() * 2, 2 + rnd() * 5); } } const fT = new THREE.CanvasTexture(field); fT.wrapS = fT.wrapT = THREE.RepeatWrapping; fT.repeat.set(18, 18); fT.colorSpace = THREE.SRGBColorSpace; fT.anisotropy = 8; add(scene, new THREE.PlaneGeometry(420, 260), std('#fff', .95, 0, { map: fT }), 0, 0, 0, -Math.PI / 2);
+const dirt = std('#7a5b45', 1); for (let r = 0; r < 5; r++) add(scene, new THREE.PlaneGeometry(74, 2.6), dirt, 0, .012, -3.6 + r * 8.4, -Math.PI / 2); add(scene, new THREE.PlaneGeometry(4.4, 60), dirt, 0, .015, 14, -Math.PI / 2);
+
+/* the screen */
+const SW = 25.6, SH = 14.4, SY = 11.4, SZ = -26, tower = new THREE.Group(); tower.position.z = SZ; scene.add(tower); add(tower, box(SW + 1.5, SH + 1.5, .8, .1), std('#fff1d6', .7), 0, SY, -.5); add(tower, box(SW + .5, SH + .5, .2, .05), std('#0a0d10', .8), 0, SY, -.08);
+const steel = std('#3b4650', .5, .6); for (let i = 0; i < 6; i++) { const x = (i / 5 - .5) * (SW - 1.5); add(tower, box(.4, SY + SH / 2, .4), steel, x, (SY + SH / 2) / 2, -1.3); add(tower, box(.3, SY * 1.7, .3), steel, x, SY * .7, -5, .52); if (i < 5) for (const s of [-1, 1]) add(tower, box(.14, 6, .14), steel, x + (SW - 1.5) / 10, 2, -1.3, 0, 0, s * .98); }
+const loader = new THREE.TextureLoader(), film = n => { const t = loader.load(WM.shots[n], () => renderer.initTexture(t)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t; };
+const card = document.createElement('canvas'); card.width = 1920; card.height = 1080; const cardT = new THREE.CanvasTexture(card); cardT.colorSpace = THREE.SRGBColorSpace; const paint = () => { const q = card.getContext('2d'); q.fillStyle = '#e8412f'; q.fillRect(0, 0, 1920, 1080); q.strokeStyle = '#fff1d6'; q.lineWidth = 12; q.strokeRect(60, 60, 1800, 960); q.fillStyle = '#fff1d6'; q.textAlign = 'center'; q.font = '150px Bungee,sans-serif'; q.fillText('INTERMISSION', 960, 330); q.font = '64px Bungee,sans-serif'; q.fillText('Gaming mode is on', 960, 900); /* a game pad */ q.beginPath(); q.roundRect(690, 470, 540, 250, 125); q.fill(); q.beginPath(); q.ellipse(735, 660, 80, 120, .35, 0, 7); q.ellipse(1185, 660, 80, 120, -.35, 0, 7); q.fill(); q.fillStyle = '#e8412f'; q.fillRect(775, 575, 130, 40); q.fillRect(820, 530, 40, 130); for (const [x, y] of [[1090, 545], [1140, 595], [1040, 595], [1090, 645]]) { q.beginPath(); q.arc(x, y, 22, 0, 7); q.fill(); } cardT.needsUpdate = true; }; paint(); document.fonts?.load('40px Bungee').then(paint);
+const reel = [film('dark'), film('dark-custom'), cardT, film('midnight')], show = [0, 0, 0, 1, 2, 3];
+const pic = new THREE.ShaderMaterial({ uniforms: { a: { value: reel[0] }, b: { value: reel[0] }, k: { value: 1 }, dimk: { value: 0 }, foc: { value: new THREE.Vector4(0, 0, 1, 1) }, t: { value: 0 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `uniform sampler2D a,b;uniform float k,t,dimk;uniform vec4 foc;varying vec2 u;void main(){float w=1.-abs(k*2.-1.);vec2 q=u;q.y=fract(q.y+(k<.5?k*k*2.:-(1.-k)*(1.-k)*2.));vec3 c=k<.5?texture2D(a,q).rgb:texture2D(b,q).rgb;c=mix(c,vec3(1.,.93,.8),w*w*.55);c=c*1.04+.004;float o=max(max(foc.x-u.x,u.x-foc.z),max(foc.y-(1.-u.y),(1.-u.y)-foc.w));c=mix(c,c*.3,dimk*smoothstep(0.,.012,o));float v=smoothstep(1.25,.35,length((u-.5)*vec2(1.,.9))*1.35);gl_FragColor=vec4(c*mix(.9,1.,v)*(.985+.015*sin(t*50.)),1.);
+#include <colorspace_fragment>
+}` }); pic.toneMapped = false; add(tower, new THREE.PlaneGeometry(SW, SH), pic, 0, SY, .04);
+const wash = new THREE.RectAreaLight('#9dc4ff', 5, SW, SH); wash.position.set(0, SY, SZ + .3); wash.lookAt(0, 2, 10); scene.add(wash);
+scene.add(new THREE.HemisphereLight('#4a6d94', '#3a2418', 1.5)); const dusk = new THREE.DirectionalLight('#ff9a63', 1.7); dusk.position.set(-40, 14, -60); scene.add(dusk);
+
+/* cars, made once and placed many times */
+const spots = []; for (let r = 0; r < 4; r++) for (let c = 0; c < 10; c++) { const x = (c - 4.5) * 5.1 + (c < 5 ? -1 : 1) + (rnd() - .5) * .5; if (rnd() < .2 || (r == 3 && Math.abs(x) < 5)) continue; spots.push({ x, z: -4.2 + r * 8.4 + (rnd() - .5) * .5, ry: (rnd() - .5) * .08 - x * .006, van: rnd() < .22, on: rnd() < .45 }); }
+const paintC = ['#e8412f', '#2a9db0', '#f0b429', '#f4ead8', '#3f6fd1', '#d97a9b', '#5d8f56', '#20262e'], m4 = new THREE.Matrix4(), base = new THREE.Matrix4(), col = new THREE.Color();
+const many = (g, m, list, tint) => { const o = new THREE.InstancedMesh(g, m, list.length); list.forEach(([s, x, y, z, rx = 0, sx = 1, sy = 1, sz = 1], i) => { base.makeRotationY(s.ry).setPosition(s.x, 0, s.z); m4.compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, 0)), V(sx, sy, sz)); o.setMatrixAt(i, base.clone().multiply(m4)); if (tint) o.setColorAt(i, col.set(paintC[(spots.indexOf(s) * 5 + 2) % paintC.length])); }); o.frustumCulled = false; scene.add(o); return o; };
+const body = std('#fff', .28, .25), glassM = std('#0d1720', .08, .5), cabin = (() => { const g = new RoundedBoxGeometry(1.72, .72, 2.2, 5, .16), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = p.getY(i) / .72 + .5; p.setX(i, p.getX(i) * mix(1, .8, u)); p.setZ(i, p.getZ(i) * mix(1, .68, u)); } g.computeVertexNormals(); return g; })();
+many(box(1.95, .62, 4.3, .24), body, spots.map(s => [s, 0, .68, 0, 0, 1, s.van ? 1.25 : 1, 1]), true); many(cabin, glassM, spots.map(s => [s, 0, s.van ? 1.42 : 1.25, .15, 0, 1.03, s.van ? 1.35 : 1, s.van ? 1.65 : 1])); many(box(1.36, .07, 1.5, .03), body, spots.map(s => [s, 0, s.van ? 1.92 : 1.62, .15, 0, 1.04, 1, s.van ? 1.7 : 1]), true);
+many(new THREE.CylinderGeometry(.36, .36, .24, 20).rotateZ(Math.PI / 2), std('#12161a', .8), spots.flatMap(s => [[-.88, 1.32], [.88, 1.32], [-.88, -1.32], [.88, -1.32]].map(([x, z]) => [s, x, .36, z]))); many(box(1.8, .14, .1, .04), std('#c8ced4', .25, .9), spots.map(s => [s, 0, .5, 2.16]));
+many(box(.42, .15, .06, .03), glow('#ff2415', 1.1), spots.filter(s => !s.on).flatMap(s => [[s, -.68, .8, 2.14], [s, .68, .8, 2.14]])); many(box(.42, .15, .06, .03), glow('#ff3a20', 5), spots.filter(s => s.on).flatMap(s => [[s, -.68, .8, 2.14], [s, .68, .8, 2.14]]));
+many(new THREE.CylinderGeometry(.04, .04, 1.25, 8), std('#8b949c', .5, .5), spots.map(s => [s, 1.75, .62, .4])); many(box(.2, .34, .16, .04), std('#e9e2d2', .5), spots.map(s => [s, 1.75, 1.3, .4]));
+
+/* sign with running bulbs */
+const sign = new THREE.Group(); sign.position.set(-15, 0, 10); sign.rotation.y = .2; scene.add(sign); add(sign, box(.4, 6, .4), steel, -2, 3); add(sign, box(.4, 6, .4), steel, 2, 3); add(sign, box(7, 3.3, .7, .2), std('#c22f20', .5), 0, 6.6); const board = document.createElement('canvas'); board.width = 1024; board.height = 440; const bT = new THREE.CanvasTexture(board); bT.colorSpace = THREE.SRGBColorSpace; bT.anisotropy = 8; const letter = () => { const q = board.getContext('2d'); q.fillStyle = '#fff4dc'; q.fillRect(0, 0, 1024, 440); q.strokeStyle = '#cdbb95'; q.lineWidth = 4; for (const y of [138, 262, 386]) { q.beginPath(); q.moveTo(20, y); q.lineTo(1004, y); q.stroke(); } q.fillStyle = '#1b1b1f'; q.textAlign = 'center'; q.font = '92px Bungee,sans-serif'; q.fillText('NOW SHOWING', 512, 126, 950); q.fillStyle = '#c22f20'; q.fillText('WORK MODE', 512, 250); q.fillStyle = '#1b1b1f'; q.font = '80px Bungee,sans-serif'; q.fillText('FREE ENTRY', 512, 372); bT.needsUpdate = true; }; letter(); document.fonts?.load('40px Bungee').then(letter);
+add(sign, new THREE.PlaneGeometry(6.2, 2.66), new THREE.MeshBasicMaterial({ map: bT, toneMapped: false }), 0, 6.6, .37); { const s = new THREE.Shape(); s.moveTo(-3.4, 0); s.lineTo(1.8, 0); s.lineTo(1.8, .7); s.lineTo(3.9, -.6); s.lineTo(1.8, -1.9); s.lineTo(1.8, -1.2); s.lineTo(-3.4, -1.2); s.closePath(); add(sign, new THREE.ExtrudeGeometry(s, { depth: .4, bevelSize: .05, bevelThickness: .05 }), std('#f0b429', .45), 0, 10.1, -.2); }
+const bp = []; for (let i = 0; i < 20; i++) for (const y of [4.97, 8.23]) bp.push([(i / 19 - .5) * 6.75, y, .4]); for (let i = 1; i < 9; i++) for (const x of [-3.375, 3.375]) bp.push([x, 4.97 + i / 9 * 3.26, .4]); for (let i = 0; i < 13; i++) bp.push([3.1 - i * .5, 9.5, .3]); const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(.1, 12, 8), new THREE.MeshBasicMaterial({ toneMapped: false }), bp.length); bp.forEach((p, i) => { bulbs.setMatrixAt(i, m4.makeTranslation(...p)); bulbs.setColorAt(i, col.set('#ffd27a')); }); sign.add(bulbs); const signL = new THREE.PointLight('#ffb35c', 90, 22, 2); signL.position.set(0, 6, 3.4); sign.add(signL);
+
+/* booth, projector light, lamps on a wire */
+const hut = new THREE.Group(); hut.position.set(-23, 0, 14); hut.rotation.y = .35; scene.add(hut); add(hut, box(6.4, 3, 4, .1), std('#2a9db0', .7), 0, 1.5); add(hut, box(7.2, .35, 4.9, .1), std('#fff1d6', .6), 0, 3.15); add(hut, box(4, 1.2, .1, .02), glow('#ffb04a', 1.8), .3, 1.75, 2); for (let i = 0; i < 8; i++) add(hut, box(.5, .12, 1.3, .03), std(i % 2 ? '#fff1d6' : '#e8412f', .7), -1.45 + i * .5, 2.6, 2.6, .35); const hutL = new THREE.PointLight('#ffb35c', 60, 16, 2); hutL.position.set(.3, 2.2, 4); hut.add(hutL);
+const wire = [], lamps = []; for (const [x0, x1, z] of [[-34, -17, 8], [17, 34, 8], [-34, -17, 24], [17, 34, 24]]) { for (const x of [x0, x1]) add(scene, new THREE.CylinderGeometry(.08, .1, 5.6, 8), steel, x, 2.8, z); for (let i = 0; i <= 14; i++) { const u = i / 14, p = V(mix(x0, x1, u), 5.5 - Math.sin(u * Math.PI) * 1.3, z); lamps.push(p); if (i) wire.push(lamps[lamps.length - 2], p); } } scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), new THREE.LineBasicMaterial({ color: '#0a1116' }))); const li = new THREE.InstancedMesh(new THREE.SphereGeometry(.14, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffd486', toneMapped: false }), lamps.length); lamps.forEach((p, i) => li.setMatrixAt(i, m4.makeTranslation(p.x, p.y - .16, p.z))); scene.add(li);
+{ const s = V(0, 4.6, 34), g = new THREE.BufferGeometry(), c = [[-SW / 2, SY + SH / 2], [SW / 2, SY + SH / 2], [SW / 2, SY - SH / 2], [-SW / 2, SY - SH / 2]].map(([x, y]) => V(x, y, SZ + .3)), p = [], a = []; for (let i = 0; i < 4; i++) { const e = c[i], f = c[(i + 1) % 4]; p.push(s.x, s.y, s.z, e.x, e.y, e.z, f.x, f.y, f.z); a.push(1, 0, 0); } g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('a', new THREE.Float32BufferAttribute(a, 1)); const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'attribute float a;varying float k;void main(){k=a;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying float k;void main(){gl_FragColor=vec4(.55,.75,1.,.008+.035*k*k);}' })); scene.add(m); }
+
+// from, to look at, side, up
+const stops = [[V(-2, 7.4, 36), V(0, 8.3, -26), .2, .06], [V(0, 6.4, 9.5), V(0, 10.2, -26), 0, .1], [V(-5.6, 9.2, -6), V(-5.2, 9.6, -26), 0, .13], [V(6.5, 9.4, -2.5), V(5.2, 10.6, -26), 0, .1], [V(-17, 5.2, 17), V(1, 9.2, -26), 0, .06], [V(8, 24, 52), V(0, 12.5, -26), 0, .02]], slim = [[V(0, 8, 74), V(0, 5, -26)], [V(0, 7, 38), V(0, 8.4, -26)], [V(-6.4, 9.4, 2), V(-6.4, 9.2, -26)], [V(8.2, 10, 5), V(8.2, 10, -26)], [V(-10, 6, 40), V(0, 8.8, -26)], [V(4, 26, 70), V(0, 10, -26)]];
+const foci = [, , [20, 428, 850, 905], [1460, 0, 1920, 1080]], secs = [...document.querySelectorAll('main section')], pin = WM.pin(secs), look = V(), tint = [col.clone().set('#9dc4ff'), col.clone().set('#9dc4ff'), col.clone().set('#ff6a4a'), col.clone().set('#8fa8ff')]; let ch = 0, W = 1, H = 1, small = false, cur = 0;
+WM.run(renderer, (dt, t) => {
+  ch = damp(ch, WM.chapter(secs, .2), 5, dt); const i = Math.min(stops.length - 2, Math.floor(ch)), f = ch - i, A = (small ? slim : stops)[i], B = (small ? slim : stops)[i + 1]; cam.position.lerpVectors(A[0], B[0], f); cam.position.x += pointer.x * .8 + Math.sin(t * .2) * .3; cam.position.y += pointer.y * .3; look.lerpVectors(A[1], B[1], f); cam.lookAt(look); cam.setViewOffset(W, H, small ? 0 : -mix(stops[i][2], stops[i + 1][2], f) * W, (small ? mix(-.13, .09, clamp(ch)) : mix(stops[i][3] - (i ? 0 : .2), stops[i + 1][3], f)) * H, W, H);
+  pin(ch); sign.position.y = (small ? 0 : -1.7) - ease(ch * 1.4) * 14; sign.visible = ch < .8; { const s = foci[Math.round(ch)], q = pic.uniforms; q.dimk.value = s ? clamp(1.6 - Math.abs(ch - Math.round(ch)) * 4) : 0; if (s) q.foc.value.set(s[0] / 1920, s[1] / 1080, s[2] / 1920, s[3] / 1080); }
+  const want = show[Math.round(ch)], u = pic.uniforms; if (want != cur && u.k.value >= 1) { u.a.value = reel[cur]; u.b.value = reel[want]; u.k.value = 0; cur = want; } if (u.k.value < 1) u.k.value = WM.reduced ? 1 : Math.min(1, u.k.value + dt * 1.8); u.t.value = t; wash.color.lerp(tint[cur], 1 - Math.exp(-3 * dt)); wash.intensity = 5 + Math.sin(t * 9) * .12 + (cur == 2 ? 3 : 0);
+  sky.material.uniforms.t.value = t; const run = Math.floor(t * 7); bp.forEach((_, k) => bulbs.setColorAt(k, (k + run) % 3 ? col.setRGB(1, .72, .32) : col.setRGB(.35, .16, .05))); bulbs.instanceColor.needsUpdate = true;
+  renderer.render(scene, cam);
+}, (w, h) => { W = w; H = h; small = w < 760 || w <= h; sign.position.x = small ? -4.9 : -14.6; sign.position.z = small ? 22 : 9; sign.scale.setScalar(small ? .56 : .92); const a = w / h; cam.aspect = a; cam.fov = small ? 44 : a < 1.5 ? 40 : 34; cam.updateProjectionMatrix(); }, 1.75);
+</script>
+</body>
+</html>

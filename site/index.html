@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Work mode: a dashboard for humans while agents work</title>
+<meta name="description" content="A free, full-screen dashboard for Windows. While AI agents work on your PC, see which one needs you and how the PC is coping.">
+<meta name="theme-color" content="#f3bd58">
+<meta property="og:title" content="Work mode: a dashboard for humans">
+<meta property="og:description" content="For when AI agents are working on your PC. See which one needs you and how the PC is coping. Free for Windows.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://liquidatorcoder.github.io/work-mode/">
+<meta property="og:image" content="https://liquidatorcoder.github.io/work-mode/img/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Work mode on a monitor on a desk, with the words: A dashboard for humans.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://liquidatorcoder.github.io/work-mode/">
+<link rel="icon" href="img/icon.png">
+<link rel="preload" href="vendor/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="vendor/three.js">
+<link rel="preload" href="img/room/wide.glb.gz" as="fetch" crossorigin media="(min-width:761px) and (min-aspect-ratio:1001/1000)">
+<link rel="preload" href="img/paper-3840.webp" as="fetch" crossorigin media="(min-width:761px) and (min-aspect-ratio:1001/1000)">
+<link rel="preload" href="img/room/phone.glb.gz" as="fetch" crossorigin media="(max-width:760px),(max-aspect-ratio:1/1)">
+<link rel="preload" href="img/paper.webp" as="fetch" crossorigin media="(max-width:760px),(max-aspect-ratio:1/1)">
+<script src="page.js" defer></script>
+<script type="module" src="scene.js"></script>
+</head>
+<body>
+<a class="skip" href="#install">Skip to install</a>
+<canvas id="gl" aria-hidden="true"></canvas>
+
+<header id="top"><a class="name" href="#start"><img src="img/icon.png" alt="" width="30" height="30">Work mode</a><nav><a href="#tour">Tour</a><a href="#themes">Themes</a><a href="#questions">Questions</a><a href="https://github.com/LiquidatorCoder/work-mode">GitHub</a><a class="btn small" href="#install">Install</a></nav></header>
+
+<main id="tourAll">
+<section class="hero" id="start"><h1>A dashboard for humans.</h1><p>For when AI agents are working on your PC. See which one needs you <br>and how the PC is coping, in place of the Windows desktop.</p><div class="act"><a class="btn" href="#install">Install for free</a><button class="btn light" id="lamp" aria-pressed="false">Turn on lamp</button></div></section>
+
+<section class="stop r" id="tour"><div><h2>One agent needs you</h2><p>The headline tells you first. Below it are your active chats in <a href="https://t3.codes">T3 Code</a>, an app for AI coding agents. Click one to open it.</p><p>GitHub Actions jobs that run in WSL can show here too, once you set it up.</p></div></section>
+<section class="stop"><div><h2>Is the PC keeping up?</h2><p>CPU, memory and free disk space, big enough to read from your chair. Next to them, the apps that use the most.</p></div></section>
+<section class="stop"><div><h2>How much AI is left this week?</h2><p>What each AI account in T3 Code has left, and when it resets. If a bar ends before its mark, you’re on pace to run out early.</p></div></section>
+<section class="stop r"><div><h2>Just start typing</h2><p>Find any window, chat or app, then press Enter to open it.</p></div></section>
+<section class="stop"><div><h2>The phone lives here too</h2><p>Your Android emulator, live on the dashboard, with its own on/off switch.</p></div></section>
+<section class="stop"><div><h2>Evening? Go and play.</h2><p>Gaming mode stops T3 Code, WSL and the emulator, so your game gets the whole PC. It interrupts running chats. Click the icon next to the clock to start the tools again.</p><p>Optional. Setup needs admin rights once, and also lets Work mode save battery.</p></div></section>
+<section class="stop r" id="themes"><div><h2>Make it match the room</h2><p>Or the room match it. Try a theme:</p><div class="pick" id="pick" role="group" aria-label="Theme"></div><p>You can also pick your own colours in the app.</p></div></section>
+</main>
+
+<section class="has"><div class="txt"><h2>It shows only what you have.</h2><p>No T3 Code, WSL or Android emulator? Those parts stay hidden and the rest fills the screen.</p><p>You can hide other parts in <b>Customise</b>.</p></div><img src="img/basic.webp" width="2560" height="1440" loading="lazy" alt="Work mode without T3 Code, WSL and the emulator: CPU, memory, disk, open windows and the apps that use the most memory."></section>
+
+<section class="way"><div class="top"><h2>One shortcut in. <br>One click out.</h2>
+<div class="keys" aria-hidden="true"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>D</kbd></div></div>
+<dl><div><dt>To Work mode</dt><dd>Press <b>Ctrl + Alt + D</b> in any app.</dd></div><div><dt>To the desktop</dt><dd>Click <b>Show desktop</b>. Your taskbar and Start menu come back.</dd></div><div><dt>If something breaks</dt><dd>If Work mode crashes or hangs, the desktop opens again by itself.</dd></div></dl></section>
+
+<section class="ask" id="questions"><h2>Before you sit down</h2><div>
+<details><summary>Does it stop my apps or agents?</summary><p>No. Only the taskbar, Start menu and Explorer close. If you set up the optional Gaming mode, turning it on stops your agents, and Work mode closes game launchers such as Steam.</p></details>
+<details><summary>Which agents does it show?</summary><p>Only the ones you run in T3 Code, such as Claude and Codex. Without it, chats and weekly limits stay hidden.</p></details>
+<details><summary>Why might Windows warn me?</summary><p>Work mode isn’t signed, so Windows or an antivirus may flag it. You can <a href="https://github.com/LiquidatorCoder/work-mode#build-it-yourself">build it yourself</a> instead.</p></details>
+<details><summary>Does it need admin rights?</summary><p>Only for Gaming mode, once, when you set it up.</p></details>
+<details><summary>How does it update?</summary><p>By itself. It checks every hour, installs the new version and restarts, but never while you use its screen or play in Gaming mode. You can turn this off.</p></details>
+<details><summary>What does it do with my chats?</summary><p>It reads them, and your weekly limits, from T3 Code’s files on your PC. It never changes your chats or reads your logins. A T3 Code update can break this part.</p></details>
+<details><summary>Does Gaming mode change Windows settings?</summary><p>Yes. Once it’s set up, Work mode saves power, and Windows Defender skips your code folders, even while you play. A virus in them would not be found. You can turn both off. <a href="https://github.com/LiquidatorCoder/work-mode#saving-battery">See every change</a>.</p></details>
+<details><summary>Does it cover both my monitors?</summary><p>No, only your main screen.</p></details>
+<details><summary>How do I remove it?</summary><p>In Windows Settings &gt; Apps &gt; Installed apps. Its settings are removed too.</p></details>
+</div></section>
+
+<section id="install"><h2>Put it on your desk.</h2>
+<div class="cmd"><code id="cmd" tabindex="0">irm https://github.com/LiquidatorCoder/work-mode/releases/latest/download/install.ps1 | iex</code><button class="btn" id="copy">Copy command</button></div>
+<button class="btn" id="send" hidden>Share this page</button>
+<ol><li><b>Open PowerShell</b> from the Start menu.</li><li><b>Paste the command</b> and press Enter.</li><li><b>Open Work mode</b> from the Start menu. The first time, it tells you what will happen before it closes anything.</li></ol>
+<p>Free for 64-bit Windows 10 and 11. No admin rights needed. It isn’t signed, so Windows may warn you. <a href="https://github.com/LiquidatorCoder/work-mode/blob/main/install.ps1">Read the install script</a>.</p>
+<footer><span>Open source, MIT license. Real screens, sample data.</span><a href="https://github.com/LiquidatorCoder/work-mode">GitHub</a><a href="https://github.com/LiquidatorCoder/work-mode/releases/latest">Latest release</a></footer></section>
+</body>
+</html>
