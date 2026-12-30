@@ -64,7 +64,7 @@ ol{margin:40px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:
 #install>p{margin-top:40px;max-width:70ch}#send{background:#fff;color:var(--ink);margin-top:12px;width:100%}
 footer{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:clamp(70px,8vw,130px);font-size:16px}footer span{margin-right:auto}
 
-.flat #gl,.flat #lamp,.flat #themes{display:none}.flat .hero,.flat .stop{height:auto}.flat .hero::after{content:"";display:block;width:min(100%,1100px);aspect-ratio:16/9;margin:50px auto 60px;border-radius:14px;background:url(img/paper.png) center/cover;box-shadow:0 0 0 10px #17181b,0 40px 70px -20px #2a0f1299}
+.flat #gl,.flat #lamp,.flat #themes{display:none}.flat .hero,.flat .stop{height:auto}.flat .hero::after{content:"";display:block;width:min(100%,1100px);aspect-ratio:16/9;margin:50px auto 60px;border-radius:14px;background:url(img/paper-3840.webp) center/cover;box-shadow:0 0 0 10px #17181b,0 40px 70px -20px #2a0f1299}
 .flat .stop{padding-block:0 24px}.flat .stop>div{width:min(100%,760px);margin:auto}
 
 @media(max-height:760px) and (min-width:761px){.hero{padding-top:68px}.hero h1{font-size:min(6.3vw,9.6vh)}.hero p{margin-top:8px;font-size:17px}.hero br{display:none}.act{margin-top:12px}.act .btn{padding-block:9px}}

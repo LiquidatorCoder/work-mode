@@ -11,6 +11,11 @@
 <link rel="icon" href="img/icon.png">
 <link rel="preload" href="vendor/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="vendor/three.js">
+<link rel="preload" href="img/room/wide.glb.gz" as="fetch" crossorigin media="(min-width:761px) and (min-aspect-ratio:1001/1000)">
+<link rel="preload" href="img/paper-3840.webp" as="fetch" crossorigin media="(min-width:761px) and (min-aspect-ratio:1001/1000)">
+<link rel="preload" href="img/room/phone.glb.gz" as="fetch" crossorigin media="(max-width:760px),(max-aspect-ratio:1/1)">
+<link rel="preload" href="img/paper.webp" as="fetch" crossorigin media="(max-width:760px),(max-aspect-ratio:1/1)">
 <script src="page.js" defer></script>
 <script type="module" src="scene.js"></script>
 </head>
@@ -32,7 +37,7 @@
 <section class="stop r" id="themes"><div><h2>Make it match the room</h2><p>Or the room match it. Try a theme:</p><div class="pick" id="pick" role="group" aria-label="Theme"></div><p>You can also pick your own colours in the app.</p></div></section>
 </main>
 
-<section class="has"><div class="txt"><h2>It shows only what you have.</h2><p>No T3 Code, WSL or Android emulator? Those parts stay hidden and the rest fills the screen.</p><p>You can hide other parts in <b>Customise</b>.</p></div><img src="img/basic.png" width="2560" height="1440" loading="lazy" alt="Work mode without T3 Code, WSL and the emulator: CPU, memory, disk, open windows and the apps that use the most memory."></section>
+<section class="has"><div class="txt"><h2>It shows only what you have.</h2><p>No T3 Code, WSL or Android emulator? Those parts stay hidden and the rest fills the screen.</p><p>You can hide other parts in <b>Customise</b>.</p></div><img src="img/basic.webp" width="2560" height="1440" loading="lazy" alt="Work mode without T3 Code, WSL and the emulator: CPU, memory, disk, open windows and the apps that use the most memory."></section>
 
 <section class="way"><div class="top"><h2>One shortcut in. <br>One click out.</h2>
 <div class="keys" aria-hidden="true"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>D</kbd></div></div>
