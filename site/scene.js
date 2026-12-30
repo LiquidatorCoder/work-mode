@@ -115,7 +115,7 @@ pick.onclick = e => {
 
 /* the lamp, with its button or by clicking the lamp itself */
 let lampOn = false; const lampButton = $('lamp'), ray = new THREE.Raycaster(), pointer = new THREE.Vector2(); let far = new THREE.Vector2(9, 9);
-const toggle = () => { lampOn = !lampOn; lampButton.setAttribute('aria-pressed', lampOn); lampButton.textContent = lampOn ? 'Turn off the lamp' : 'Turn on the lamp'; };
+const toggle = () => { lampOn = !lampOn; lampButton.setAttribute('aria-pressed', lampOn); lampButton.textContent = lampOn ? 'Turn off lamp' : 'Turn on lamp'; };
 lampButton.onclick = toggle;
 const onLamp = e => { far.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / canvas.clientHeight * 2); ray.setFromCamera(far, cam); return ray.intersectObject(lamp, true).length > 0; };
 secs[0].addEventListener('click', e => { if (e.target == secs[0] && onLamp(e)) toggle(); });
